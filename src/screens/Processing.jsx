@@ -9,14 +9,14 @@ import { useApp } from '../AppContext';
 const STEPS = [
   { label: 'Fetching tray image', activeText: 'Fetching…' },
   { label: 'Segmenting & preprocessing kernels', activeText: 'Processing…' },
-  { label: 'Running YOLO11n-cls on Pi 5', activeText: 'Fetching AI…' },
+  { label: 'Running YOLO26n on Pi', activeText: 'Fetching AI…' },
   { label: 'Building grade & kernel count', activeText: 'Finalizing…' },
 ];
 
 const STATUS_SUB = [
   'Fetching image from camera…',
   'Preprocessing tray & isolating kernels…',
-  'Fetching YOLO11n-cls classification…',
+  'Fetching YOLO26n classification…',
   'Tallying kernel counts & majority class…',
   'Done! Preparing your result…',
 ];

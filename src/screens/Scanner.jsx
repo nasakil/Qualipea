@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, Animated, Image, ActivityIndicator, Platform, StyleSheet, AppState } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { GOLD, GC } from '../theme';
@@ -56,7 +55,7 @@ const LIVE_PAGE_BRIDGE_JS = `
     if (img) {
       img.style.width = '100vw';
       img.style.height = '100vh';
-      img.style.objectFit = 'cover';
+      img.style.objectFit = 'contain';
       img.style.display = 'block';
       var notified = false;
       var notifyConnected = function() {
@@ -87,10 +86,7 @@ true;
 
 export default function Scanner() {
   const { demo, piUrl, setScr, goTab, cap, setCap, photo, setPhoto, scan, analyze, toast, anim, demoSim, setDemoSim } = useApp();
-  const [permission, requestPermission] = useCameraPermissions();
   const [taking, setTaking] = useState(false);
-  const [torch, setTorch] = useState(false);
-  const [camSource, setCamSource] = useState('pi'); // 'pi' (RPi Cam default) or 'phone'
   const [streamKey, setStreamKey] = useState(() => Date.now());
   const [streamMode, setStreamMode] = useState('mjpeg'); // 'mjpeg' (/stream in controlled HTML) -> fallback 'live' (/live)
   const [streamState, setStreamState] = useState('connecting'); // 'connecting' | 'connected' | 'reconnecting' | 'error'
@@ -100,21 +96,18 @@ export default function Scanner() {
   const [piCaptureId, setPiCaptureId] = useState(null);
   const [piQuality, setPiQuality] = useState(null);
 
-  const camRef = useRef(null);
   const webViewRef = useRef(null);
   const connectTimerRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const streamStateRef = useRef(streamState);
   const streamModeRef = useRef(streamMode);
   const retryCountRef = useRef(retryCount);
-  const flash = useRef(new Animated.Value(0)).current;
 
   streamStateRef.current = streamState;
   streamModeRef.current = streamMode;
   retryCountRef.current = retryCount;
 
-  const isRpi = !demo && camSource === 'pi';
-  const isPhone = !demo && camSource === 'phone';
+  const isRpi = !demo;
   const shouldStream = isRpi && !cap && isAppActive;
 
   const normalizedPi = useMemo(() => normalizeUrl(piUrl), [piUrl]);
@@ -250,12 +243,6 @@ export default function Scanner() {
     } catch (_) { }
   }, [handleStreamConnected, scheduleReconnect]);
 
-  const triggerFlash = () => {
-    if (!anim) return;
-    flash.setValue(0.85);
-    Animated.timing(flash, { toValue: 0, duration: 220, useNativeDriver: true }).start();
-  };
-
   const refreshStream = () => {
     sfx('tap');
     startFreshStream('mjpeg', 0);
@@ -264,49 +251,27 @@ export default function Scanner() {
   const handleCapture = async () => {
     if (taking) return;
     sfx('shutter');
-    triggerFlash();
     if (demo) {
       setCap(true);
       return;
     }
-    if (isRpi) {
-      // Step 2: POST /capture -> full-res frozen photo + real quality checks
-      try {
-        setTaking(true);
-        const res = await captureFromPi(piUrl);
-        if (res.ok) {
-          clearTimers();
-          stopWebViewStream();
-          setPiCaptureId(res.captureId);
-          setPiQuality(res.quality);
-          setPhoto(res.imageUrl);
-          setCap(true);
-          if (res.quality && !res.quality.ready) {
-            toast('Quality check warning — review photo or retake');
-          }
-        } else {
-          toast(res.error || 'Could not capture from Pi 5');
-        }
-      } finally {
-        setTaking(false);
-      }
-      return;
-    }
-    if (!camRef.current) {
-      toast('Camera not ready yet');
-      return;
-    }
+    // Step 2: POST /capture -> full-res frozen photo + real quality checks
     try {
       setTaking(true);
-      const pic = await camRef.current.takePictureAsync({ quality: 0.85 });
-      if (pic && pic.uri) {
-        setPhoto(pic.uri);
+      const res = await captureFromPi(piUrl);
+      if (res.ok) {
+        clearTimers();
+        stopWebViewStream();
+        setPiCaptureId(res.captureId);
+        setPiQuality(res.quality);
+        setPhoto(res.imageUrl);
         setCap(true);
+        if (res.quality && !res.quality.ready) {
+          toast('Quality check warning — review photo or retake');
+        }
       } else {
-        toast('Could not capture photo');
+        toast(res.error || 'Could not capture from Pi 5');
       }
-    } catch (e) {
-      toast('Camera capture failed');
     } finally {
       setTaking(false);
     }
@@ -319,7 +284,6 @@ export default function Scanner() {
     setCap(false);
   };
 
-  const needsPermission = isPhone && (!permission || !permission.granted);
   const showStreamErrorOverlay = isRpi && !cap && streamState === 'error';
   const showStreamLoadingOverlay = isRpi && !cap && (streamState === 'connecting' || streamState === 'reconnecting');
 
@@ -334,13 +298,10 @@ export default function Scanner() {
     }
     if (cap) return '✓ Sharp   ✓ Centered   ✓ Ready to grade';
     if (demo) return 'LED 100%   ·   Focus locked   ·   Lid closed';
-    if (isRpi) {
-      if (streamState === 'connected') return 'Live feed active · Tap shutter to capture tray';
-      if (streamState === 'reconnecting') return 'Reconnecting to Raspberry Pi 5 camera…';
-      if (streamState === 'error') return 'Camera preview offline · Tap Retry or capture anyway';
-      return 'Connecting to Raspberry Pi 5 camera…';
-    }
-    return 'Center tray or kernel inside the frame';
+    if (streamState === 'connected') return 'Live feed active · Tap shutter to capture tray';
+    if (streamState === 'reconnecting') return 'Reconnecting to Raspberry Pi 5 camera…';
+    if (streamState === 'error') return 'Camera preview offline · Tap Retry or check Pi 5';
+    return 'Connecting to Raspberry Pi 5 camera…';
   })();
 
   const piHostLabel = normalizedPi.replace(/^https?:\/\//, '');
@@ -368,53 +329,9 @@ export default function Scanner() {
           <Ionicons name="chevron-back" size={24} color="#fff" />
         </Pressable>
 
-        {!demo ? (
-          <View style={{
-            flexDirection: 'row',
-            backgroundColor: 'rgba(255,255,255,0.1)',
-            borderRadius: 99,
-            padding: 3,
-            gap: 3,
-          }}>
-            {[['pi', 'RPi Cam'], ['phone', 'Phone']].map(([k, lbl]) => {
-              const active = camSource === k;
-              return (
-                <Pressable
-                  key={k}
-                  onPress={() => {
-                    if (camSource === k) return;
-                    sfx('tap');
-                    clearTimers();
-                    stopWebViewStream();
-                    setCap(false);
-                    setPhoto(null);
-                    setPiCaptureId(null);
-                    setPiQuality(null);
-                    setCamSource(k);
-                  }}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
-                    borderRadius: 99,
-                    backgroundColor: active ? GOLD : 'transparent',
-                  }}
-                >
-                  <Text style={{
-                    color: active ? '#1d1403' : '#d5e6dc',
-                    fontFamily: 'OpenRunde-Bold',
-                    fontSize: 12,
-                  }}>
-                    {lbl}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : (
-          <Text style={{ color: '#fff', fontFamily: 'OpenRunde-Bold', fontSize: 18 }}>
-            Scanner (Demo)
-          </Text>
-        )}
+        <Text style={{ color: '#fff', fontFamily: 'OpenRunde-Bold', fontSize: 18 }}>
+          {demo ? 'Scanner (Demo)' : 'RPi Chamber'}
+        </Text>
 
         {isRpi && !cap ? (
           <Pressable
@@ -431,21 +348,6 @@ export default function Scanner() {
           >
             <Ionicons name="refresh-outline" size={20} color="#fff" />
           </Pressable>
-        ) : isPhone && !needsPermission && !cap ? (
-          <Pressable
-            onPress={() => { sfx('tap'); setTorch(t => !t); }}
-            style={({ pressed }) => ({
-              width: 42,
-              height: 42,
-              borderRadius: 14,
-              backgroundColor: torch ? GOLD : 'rgba(255,255,255,0.1)',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transform: [{ scale: pressed && anim ? 0.94 : 1 }],
-            })}
-          >
-            <Ionicons name={torch ? 'flash' : 'flash-outline'} size={20} color={torch ? '#1d1403' : '#fff'} />
-          </Pressable>
         ) : (
           <View style={{ width: 42 }} />
         )}
@@ -460,45 +362,13 @@ export default function Scanner() {
         justifyContent: 'center',
         overflow: 'hidden',
       }}>
-        {needsPermission ? (
-          <View style={{ alignItems: 'center', paddingHorizontal: 28, gap: 14 }}>
-            <View style={{
-              width: 64,
-              height: 64,
-              borderRadius: 22,
-              backgroundColor: 'rgba(227,166,59,0.16)',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-              <Ionicons name="camera-outline" size={32} color={GOLD} />
-            </View>
-            <Text style={{ color: '#fff', fontSize: 19, fontFamily: 'OpenRunde-Bold', textAlign: 'center' }}>
-              Camera access needed
-            </Text>
-            <Text style={{ color: '#a9beb2', fontSize: 14, fontFamily: 'OpenRunde-Regular', textAlign: 'center', lineHeight: 20 }}>
-              Allow camera access to photograph peanut kernels and save them to your grading history.
-            </Text>
-            <Pressable
-              onPress={requestPermission}
-              style={{
-                marginTop: 4,
-                backgroundColor: GOLD,
-                paddingHorizontal: 22,
-                paddingVertical: 12,
-                borderRadius: 16,
-              }}
-            >
-              <Text style={{ color: '#241803', fontFamily: 'OpenRunde-Bold', fontSize: 15 }}>Allow camera</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
+        <>
             {isRpi && (
               cap && photo ? (
                 <Image
                   source={{ uri: photo }}
                   style={StyleSheet.absoluteFill}
-                  resizeMode="cover"
+                  resizeMode="contain"
                 />
               ) : shouldStream ? (
                 Platform.OS === 'web' ? (
@@ -508,7 +378,7 @@ export default function Scanner() {
                     onError={() => scheduleReconnect('Unable to load MJPEG stream')}
                     onLoad={handleStreamConnected}
                     style={StyleSheet.absoluteFill}
-                    resizeMode="cover"
+                    resizeMode="contain"
                   />
                 ) : (
                   <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -541,23 +411,6 @@ export default function Scanner() {
                   </View>
                 )
               ) : null
-            )}
-
-            {isPhone && (
-              cap && photo ? (
-                <Image
-                  source={{ uri: photo }}
-                  style={StyleSheet.absoluteFill}
-                  resizeMode="cover"
-                />
-              ) : (
-                <CameraView
-                  ref={camRef}
-                  facing="back"
-                  enableTorch={torch}
-                  style={StyleSheet.absoluteFill}
-                />
-              )
             )}
 
             {showStreamLoadingOverlay && (
@@ -626,15 +479,6 @@ export default function Scanner() {
               </View>
             )}
 
-            <Animated.View
-              pointerEvents="none"
-              style={[StyleSheet.absoluteFill, {
-                backgroundColor: '#fff',
-                opacity: flash,
-                zIndex: 10,
-              }]}
-            />
-
             {!(showStreamErrorOverlay || showStreamLoadingOverlay) && (
               <View pointerEvents="none" style={{ width: 220, height: 220, alignItems: 'center', justifyContent: 'center' }}>
                 <Brk s={38} c={cap ? (piQuality && !piQuality.ready ? GOLD : GC.A) : GOLD} />
@@ -676,9 +520,7 @@ export default function Scanner() {
                   ? (piQuality && !piQuality.ready ? '⚠ Check photo quality' : '✓ Image captured')
                   : demo
                     ? (demoSim === 'auto' ? 'Live preview (Demo)' : `Simulate: ${demoSim === 'low' ? 'Low confidence' : demoSim}`)
-                    : isRpi
-                      ? `${streamState === 'connected' ? 'Live' : streamState === 'error' ? 'Offline' : 'Connecting'} · ${piHostLabel}`
-                      : (torch ? 'Phone camera · Torch on' : 'Phone camera')}
+                    : `${streamState === 'connected' ? 'Live' : streamState === 'error' ? 'Offline' : 'Connecting'} · ${piHostLabel}`}
               </Text>
             </View>
 
@@ -721,7 +563,6 @@ export default function Scanner() {
               </View>
             )}
           </>
-        )}
       </View>
 
       <View style={{ padding: 24, paddingBottom: 44, gap: 14, alignItems: 'center' }}>
@@ -741,11 +582,11 @@ export default function Scanner() {
         {cap ? (
           <View style={{ flexDirection: 'row', gap: 12, width: '100%' }}>
             <Btn t="Retake" kind="sec" onPress={handleRetake} />
-            <Btn t="Analyze" kind="gold" onPress={() => analyze(camSource, piCaptureId)} />
+            <Btn t="Analyze" kind="gold" onPress={() => analyze('pi', piCaptureId)} />
           </View>
         ) : (
           <Pressable
-            disabled={needsPermission || taking}
+            disabled={taking}
             onPress={handleCapture}
             style={({ pressed }) => ({
               width: 80,
@@ -755,7 +596,6 @@ export default function Scanner() {
               borderColor: '#fff',
               alignItems: 'center',
               justifyContent: 'center',
-              opacity: needsPermission ? 0.35 : 1,
               transform: [{ scale: pressed && anim ? 0.93 : 1 }],
             })}
           >

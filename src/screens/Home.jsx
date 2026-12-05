@@ -109,14 +109,15 @@ export default function Home(){
   };
 
   return (
-    <View style={{flex:1}}>
+    <View style={{flex:1,backgroundColor:T.bg}}>
       {dark&&(
         <LinearGradient
-          colors={['#1b2e25','transparent']}
-          start={{x:0.1,y:0}}
-          end={{x:0.85,y:1}}
+          colors={['#1b2e25','#16231d',T.bg]}
+          locations={[0,0.5,1]}
+          start={{x:0.5,y:0}}
+          end={{x:0.5,y:1}}
           pointerEvents="none"
-          style={{position:'absolute',top:0,left:0,right:0,height:210}}
+          style={{position:'absolute',top:0,left:0,right:0,height:260}}
         />
       )}
       <ScrollView contentContainerStyle={{paddingHorizontal:20,paddingBottom:145}} showsVerticalScrollIndicator={false}>
@@ -162,39 +163,41 @@ export default function Home(){
         />
 
         {/* Hero Scan CTA */}
-        <Pressable
-          onPress={()=>{sfx('tap');startScan()}}
-          style={({pressed})=>({marginBottom:18,transform:[{scale:pressed&&anim?.985:1}]})}
-        >
-          <LinearGradient
-            colors={T.hero}
-            start={{x:0,y:0}}
-            end={{x:1,y:1}}
-            style={{borderRadius:30,padding:22,minHeight:184,overflow:'hidden'}}
+        <View style={{marginBottom:18,borderRadius:30,overflow:'hidden'}}>
+          <Pressable
+            onPress={()=>{sfx('tap');startScan()}}
+            style={({pressed})=>({transform:[{scale:pressed&&anim?.985:1}]})}
           >
-            <Text style={{color:'#fff',fontSize:26,fontFamily:'OpenRunde-Bold',maxWidth:175}}>Start a new scan</Text>
-            <Text style={{color:'#ffffffb8',fontFamily:'OpenRunde-Regular',marginVertical:9,maxWidth:195,lineHeight:20}}>
-              {demo?'Spread 5+ kernels on the tray, lid closed, LED on.':'Spread 5+ kernels on the tray for RPi Cam group grading.'}
-            </Text>
-            <View style={{
-              flexDirection:'row',
-              alignItems:'center',
-              alignSelf:'flex-start',
-              backgroundColor:GOLD,
-              paddingHorizontal:18,
-              paddingVertical:11,
-              borderRadius:14,
-              gap:8,
-              marginTop:4,
-            }}>
-              <Text style={{fontFamily:'OpenRunde-Bold',color:'#2a1d04'}}>Scan tray</Text>
-              <Ionicons name="arrow-forward" size={18} color="#2a1d04"/>
-            </View>
-            <Animated.View style={{position:'absolute',right:-18,bottom:-12,transform:[{translateY:floatY}]}}>
-              <Kernel size={170}/>
-            </Animated.View>
-          </LinearGradient>
-        </Pressable>
+            <LinearGradient
+              colors={T.hero}
+              start={{x:0,y:0}}
+              end={{x:1,y:1}}
+              style={{borderRadius:30,padding:22,minHeight:184,overflow:'hidden'}}
+            >
+              <Text style={{color:'#fff',fontSize:26,fontFamily:'OpenRunde-Bold',maxWidth:175}}>Start a new scan</Text>
+              <Text style={{color:'#ffffffb8',fontFamily:'OpenRunde-Regular',marginVertical:9,maxWidth:195,lineHeight:20}}>
+                {demo?'Spread 5+ kernels on the tray, lid closed, LED on.':'Spread 5+ kernels on the tray for RPi Cam group grading.'}
+              </Text>
+              <View style={{
+                flexDirection:'row',
+                alignItems:'center',
+                alignSelf:'flex-start',
+                backgroundColor:GOLD,
+                paddingHorizontal:18,
+                paddingVertical:11,
+                borderRadius:14,
+                gap:8,
+                marginTop:4,
+              }}>
+                <Text style={{fontFamily:'OpenRunde-Bold',color:'#2a1d04'}}>Scan tray</Text>
+                <Ionicons name="arrow-forward" size={18} color="#2a1d04"/>
+              </View>
+            </LinearGradient>
+          </Pressable>
+          <Animated.View style={{position:'absolute',right:-18,bottom:-12,zIndex:10,transform:[{translateY:floatY}]}}>
+            <Kernel size={170} interactive cycleOnTap/>
+          </Animated.View>
+        </View>
 
         {/* Upgraded 2x2 Bento Peanut Quality Guide */}
         <Card style={{borderWidth:1,borderColor:T.line,padding:16,borderRadius:28}}>

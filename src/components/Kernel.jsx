@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Pressable, Animated } from 'react-native';
 import Svg, { Path, Circle, Ellipse, Defs, RadialGradient, LinearGradient, Stop } from 'react-native-svg';
-import { normGrade } from '../theme';
+import { GRADES, normGrade, useAnim } from '../theme';
+import { sfx } from '../sound';
 
 const PALETTES = {
   'Extra Class': { hi: '#f0bd8c', mid: '#cf834c', lo: '#8f4a24', vein: '#7a3a18', rim: '#fff1de' },
@@ -12,17 +13,58 @@ const PALETTES = {
 
 let kid = 0;
 
-export const Kernel = ({ g = 'Extra Class', size = 80, rot = -18 }) => {
+export const Kernel = ({ g = 'Extra Class', size = 80, rot = -18, interactive = false, cycleOnTap = false, onCycle }) => {
   const [id] = useState(() => 'pk' + (++kid));
-  const key = normGrade(g);
+  const anim = useAnim();
+  const baseKey = normGrade(g);
+  const [cycleIdx, setCycleIdx] = useState(() => Math.max(0, GRADES.indexOf(baseKey)));
+
+  useEffect(() => {
+    setCycleIdx(Math.max(0, GRADES.indexOf(baseKey)));
+  }, [baseKey]);
+
+  const key = (interactive && cycleOnTap) ? (GRADES[cycleIdx] || baseKey) : baseKey;
   const p = PALETTES[key] || PALETTES['Extra Class'];
+
+  const scaleX = useRef(new Animated.Value(1)).current;
+  const scaleY = useRef(new Animated.Value(1)).current;
+  const wiggle = useRef(new Animated.Value(0)).current;
+
+  const handlePress = () => {
+    if (!interactive) return;
+    sfx('tap');
+    if (cycleOnTap) {
+      const nextIdx = (cycleIdx + 1) % GRADES.length;
+      setCycleIdx(nextIdx);
+      if (onCycle) onCycle(GRADES[nextIdx]);
+    }
+    if (!anim) return;
+    scaleX.setValue(1);
+    scaleY.setValue(1);
+    wiggle.setValue(0);
+    Animated.parallel([
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(scaleX, { toValue: 1.12, duration: 90, useNativeDriver: true }),
+          Animated.timing(scaleY, { toValue: 0.88, duration: 90, useNativeDriver: true }),
+        ]),
+        Animated.parallel([
+          Animated.spring(scaleX, { toValue: 1, damping: 8, stiffness: 260, useNativeDriver: true }),
+          Animated.spring(scaleY, { toValue: 1, damping: 8, stiffness: 260, useNativeDriver: true }),
+        ]),
+      ]),
+      Animated.sequence([
+        Animated.timing(wiggle, { toValue: 1, duration: 85, useNativeDriver: true }),
+        Animated.spring(wiggle, { toValue: 0, damping: 7, stiffness: 240, useNativeDriver: true }),
+      ]),
+    ]).start();
+  };
 
   // Organic shelled Spanish peanut silhouette: plump rounded tail (left) tapering to a subtle germ beak (right)
   const bodyPath = 'M14 54 C14 33, 30 22, 52 24 C70 25, 84 35, 89 47 C92 53, 89 60, 81 65 C68 74, 46 77, 29 73 C18 70, 14 63, 14 54 Z';
 
-  return (
-    <View style={{ width: size, height: size, transform: [{ rotate: `${rot}deg` }] }}>
-      <Svg width={size} height={size} viewBox="0 0 100 100">
+  const svgNode = (
+    <Svg width={size} height={size} viewBox="0 0 100 100">
         <Defs>
           <RadialGradient id={`${id}_body`} cx="36%" cy="32%" r="76%">
             <Stop offset="0%" stopColor={p.hi} />
@@ -122,6 +164,32 @@ export const Kernel = ({ g = 'Extra Class', size = 80, rot = -18 }) => {
           </>
         )}
       </Svg>
-    </View>
+  );
+
+  if (!interactive) {
+    return (
+      <View style={{ width: size, height: size, transform: [{ rotate: `${rot}deg` }] }}>
+        {svgNode}
+      </View>
+    );
+  }
+
+  const animRot = wiggle.interpolate({
+    inputRange: [0, 1],
+    outputRange: [`${rot}deg`, `${rot + 10}deg`],
+  });
+
+  return (
+    <Pressable onPress={handlePress} hitSlop={6} style={{ width: size, height: size }}>
+      <Animated.View
+        style={{
+          width: size,
+          height: size,
+          transform: [{ rotate: animRot }, { scaleX }, { scaleY }],
+        }}
+      >
+        {svgNode}
+      </Animated.View>
+    </Pressable>
   );
 };

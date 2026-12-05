@@ -3,15 +3,16 @@ import {View,Text,Pressable,FlatList,Animated,Easing} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import Svg,{Path} from 'react-native-svg';
 import {W,GC,GS,GRADES,GOLD} from '../theme';
+import {APP_TAGLINE} from '../grading';
 import {Kernel,Card,Txt,Chip,Brk} from '../components';
 import {useApp} from '../AppContext';
 import {sfx} from '../sound';
 
 const OB=[
-  ['Drop in one kernel.','Place a single peanut kernel on the pad and close the chamber lid.'],
-  ['Tap to scan.','The camera captures the kernel and checks lighting in seconds.'],
-  ['Get a clear class.','Extra Class, Class I, Class II, or Defect with confidence scores and explanations.'],
-  ['Price & next steps.','See PSA reference pricing, defect advice, and save every scan to history.'],
+  ['Spread your sample.','Place Spanish peanut kernels on the imaging tray and close the chamber lid.'],
+  ['Tap to scan.','The camera captures the tray and checks lighting in seconds.'],
+  ['Get a clear class.','Extra Class, Class I, Class II, or Defect with kernel counts and distributions.'],
+  ['Post-harvest guide.','Get class-based handling recommendations and save every scan to history.'],
 ];
 
 function Sparkle({size=28,color='#ffffff'}){
@@ -50,7 +51,7 @@ export default function Onboarding(){
 
   const surface=dark?T.bg:'#ffffff';
   const gradColors=dark
-    ? ['#0b4a2b','#13673f','#0d1711']
+    ? ['#0b4a2b','#13673f',T.bg]
     : ['#0a4f2d','#198251','#ffffff'];
 
   const Scene=(i)=>{
@@ -69,7 +70,7 @@ export default function Onboarding(){
           shadowOffset:{width:0,height:14},
           elevation:10,
         }}>
-          <Kernel size={126} rot={-18}/>
+          <Kernel size={126} rot={-18} interactive cycleOnTap/>
         </View>
       );
     }
@@ -125,7 +126,7 @@ export default function Onboarding(){
     return (
       <Card style={{
         alignItems:'center',
-        gap:6,
+        gap:8,
         paddingHorizontal:28,
         paddingVertical:22,
         borderRadius:28,
@@ -134,8 +135,8 @@ export default function Onboarding(){
         elevation:10,
       }}>
         <Chip t="Extra Class" c={GC['Extra Class']}/>
-        <Txt s={38} w="800">₱100.00</Txt>
-        <Txt s={13} c={T.mute}>per kg · PSA Region XI reference</Txt>
+        <Txt s={22} w="800" style={{textAlign:'center'}}>Post-Harvest Guide</Txt>
+        <Txt s={13} c={T.mute} style={{textAlign:'center'}}>Storage &amp; handling per detected class</Txt>
       </Card>
     );
   };
@@ -326,7 +327,7 @@ export default function Onboarding(){
           textAlign:'center',
           lineHeight:16,
         }}>
-          QualiPea Optical Kernel Grading · Camera & Demo Ready
+          QualiPea · {APP_TAGLINE}
         </Text>
       </View>
     </View>

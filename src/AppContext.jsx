@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, Pressable, Animated, Image, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { GR, GC, GRADES, normGrade, pc, LT, DK, Th, AnimCtx } from './theme';
-import { GN, SEED, buildWhySummary, suggestDefects } from './data';
+import { GR, GC, GRADES, normGrade, pc, fmtConf, LT, DK, Th, AnimCtx } from './theme';
+import { GN, SEED, buildWhySummary } from './data';
+import { evaluateSampleGrading } from './grading';
 import { Kernel, Card, Txt } from './components';
 import { sfx, setSfx, initAudio } from './sound';
-import { DEFAULT_PI_URL, normalizeUrl, checkPiHealth, scanFromPi, analyzeCaptureOnPi, classifyKernel } from './api';
+import { DEFAULT_PI_URL, normalizeUrl, checkPiHealth, scanFromPi, analyzeCaptureOnPi } from './api';
 import {
   persistScanImages,
   deleteLocalScanImages,
@@ -32,12 +33,15 @@ function makeScanId(ts = Date.now(), captureId = null) {
 
 function normalizeStoredScan(item) {
   if (!item || typeof item !== 'object') return null;
-  const g = normGrade(item.g);
-  const c = typeof item.c === 'number' && Number.isFinite(item.c) ? item.c : 0.85;
+  const isUnsuccessful = Boolean(item.isUnsuccessful);
+  const isAmbiguous = Boolean(item.isAmbiguous);
+  const g = isUnsuccessful || isAmbiguous ? (item.g || null) : normGrade(item.g);
+  const c = typeof item.c === 'number' && Number.isFinite(item.c) ? item.c : null;
   const annotatedImg = item.annotatedImg || null;
   const originalImg = item.originalImg || (item.img && item.img !== annotatedImg ? item.img : null);
-  const img = item.img || annotatedImg || originalImg || null;
-  const flagged = Boolean(item.r ?? item.rv ?? (c < 0.75));
+  const img = originalImg || item.img || annotatedImg || null;
+  const flagged = Boolean(item.r ?? item.rv ?? (c !== null && c < 0.75));
+  const grading = item.counts ? evaluateSampleGrading({ counts: item.counts, avgConfidence: c }) : null;
   return {
     ...item,
     id: item.id || makeScanId(item.ts || Date.now(), item.captureId),
@@ -49,6 +53,12 @@ function normalizeStoredScan(item) {
     img,
     annotatedImg,
     originalImg,
+    counts: grading?.counts || item.counts || null,
+    classPercentages: grading?.classPercentages || item.classPercentages || null,
+    total: grading?.countsAvailable ? grading.totalKernels : (typeof item.total === 'number' ? item.total : null),
+    defectCount: grading?.countsAvailable ? grading.defectCount : (item.defectCount ?? null),
+    defectRate: grading?.countsAvailable ? grading.defectRate : (item.defectRate ?? null),
+    defectWarning: grading?.countsAvailable ? grading.defectWarning : Boolean(item.defectWarning),
     saved: true,
   };
 }
@@ -73,12 +83,15 @@ function dedupeScans(list) {
 function buildScanRecord(raw, existing = null) {
   const ts = typeof raw.ts === 'number' ? raw.ts : (existing?.ts || Date.now());
   const id = raw.id || existing?.id || makeScanId(ts, raw.captureId || existing?.captureId);
-  const g = normGrade(raw.g || existing?.g);
-  const c = typeof raw.c === 'number' && Number.isFinite(raw.c) ? raw.c : (existing?.c ?? 0.85);
-  const flagged = Boolean(raw.rv ?? raw.r ?? existing?.r ?? (c < 0.75));
+  const isUnsuccessful = Boolean(raw.isUnsuccessful ?? existing?.isUnsuccessful);
+  const isAmbiguous = Boolean(raw.isAmbiguous ?? existing?.isAmbiguous);
+  const g = (isUnsuccessful || isAmbiguous) ? (raw.g ?? existing?.g ?? null) : normGrade(raw.g || existing?.g);
+  const rawC = raw.c !== undefined ? raw.c : existing?.c;
+  const c = typeof rawC === 'number' && Number.isFinite(rawC) ? rawC : null;
+  const flagged = Boolean(raw.rv ?? raw.r ?? existing?.r ?? (c !== null && c < 0.75));
   const annotatedImg = raw.annotatedImg ?? existing?.annotatedImg ?? null;
   const originalImg = raw.originalImg ?? existing?.originalImg ?? (raw.img && raw.img !== annotatedImg ? raw.img : null);
-  const img = annotatedImg || raw.img || originalImg || existing?.img || null;
+  const img = originalImg || raw.img || annotatedImg || existing?.img || null;
 
   return {
     ...(existing || {}),
@@ -95,24 +108,33 @@ function buildScanRecord(raw, existing = null) {
     img,
     annotatedImg,
     originalImg,
-    p: raw.p || existing?.p || null,
-    model: raw.model || existing?.model || 'YOLO11n-cls',
+    p: raw.p !== undefined ? raw.p : (existing?.p || null),
+    model: raw.model || existing?.model || 'YOLO26n',
     price: raw.price ?? existing?.price ?? null,
     priceSource: raw.priceSource ?? existing?.priceSource ?? null,
     reason: raw.reason ?? existing?.reason ?? null,
-    defects: Array.isArray(raw.defects) ? raw.defects : (existing?.defects || []),
-    defectsConfirmed: raw.defectsConfirmed ?? existing?.defectsConfirmed ?? false,
+    defects: Array.isArray(raw.defects) ? raw.defects : (Array.isArray(existing?.defects) ? existing.defects : null),
     kg: raw.kg ?? existing?.kg ?? null,
     captureId: raw.captureId ?? existing?.captureId ?? null,
     gradeShare: raw.gradeShare ?? existing?.gradeShare ?? null,
     total: raw.total ?? existing?.total ?? null,
     counts: raw.counts ?? existing?.counts ?? null,
+    classPercentages: raw.classPercentages ?? existing?.classPercentages ?? null,
+    dominantClass: raw.dominantClass ?? existing?.dominantClass ?? g,
+    dominantClassShare: raw.dominantClassShare ?? existing?.dominantClassShare ?? null,
+    tiedClasses: raw.tiedClasses ?? existing?.tiedClasses ?? [],
+    isAmbiguous,
+    isUnsuccessful,
+    defectCount: raw.defectCount ?? existing?.defectCount ?? null,
+    defectRate: raw.defectRate ?? existing?.defectRate ?? null,
+    defectWarning: Boolean(raw.defectWarning ?? existing?.defectWarning),
+    rescanRecommended: Boolean(raw.rescanRecommended ?? existing?.rescanRecommended),
     kernels: Array.isArray(raw.kernels) ? raw.kernels : (existing?.kernels || null),
     imageWidth: raw.imageWidth ?? existing?.imageWidth ?? null,
     imageHeight: raw.imageHeight ?? existing?.imageHeight ?? null,
     fromPi: raw.fromPi ?? existing?.fromPi ?? false,
     imagesDurable: raw.imagesDurable ?? existing?.imagesDurable ?? true,
-    saved: true,
+    saved: !isUnsuccessful,
   };
 }
 
@@ -507,41 +529,49 @@ export function AppProvider({ children }) {
       });
       return counts;
     };
+    let probs;
+    let total;
+    let c;
     if (preset === 'low') {
-      const p = { 'Extra Class': 0.04, 'Class I': 0.10, 'Class II': 0.66, 'Defect': 0.20 };
-      const total = 18;
-      const base = {
-        g: 'Class II',
-        c: 0.66,
-        rv: true,
-        img: img || null,
-        p,
-        total,
-        counts: buildDemoCounts(p, total),
-      };
-      return { ...base, defects: suggestDefects(base), autoDefects: true, defectsConfirmed: false };
+      probs = { 'Extra Class': 0.04, 'Class I': 0.10, 'Class II': 0.66, 'Defect': 0.20 };
+      total = 18;
+      c = 0.66;
+    } else {
+      const g = GRADES.includes(preset)
+        ? preset
+        : (() => { const r = Math.random(); return r < 0.28 ? 'Extra Class' : r < 0.56 ? 'Class I' : r < 0.80 ? 'Class II' : 'Defect'; })();
+      c = preset === 'Extra Class' ? 0.95 : preset === 'Class I' ? 0.89 : preset === 'Class II' ? 0.82 : preset === 'Defect' ? 0.91 : (0.66 + Math.random() * 0.31);
+      const o = GRADES.filter(x => x !== g);
+      const rem = Math.max(0, 1 - c);
+      probs = { [g]: c, [o[0]]: rem * 0.55, [o[1]]: rem * 0.30, [o[2]]: rem * 0.15 };
+      total = preset === 'Extra Class' ? 24 : preset === 'Class I' ? 22 : preset === 'Class II' ? 20 : preset === 'Defect' ? 16 : 20;
     }
-    const g = GRADES.includes(preset)
-      ? preset
-      : (() => { const r = Math.random(); return r < 0.28 ? 'Extra Class' : r < 0.56 ? 'Class I' : r < 0.80 ? 'Class II' : 'Defect'; })();
-    const c = preset === 'Extra Class' ? 0.95 : preset === 'Class I' ? 0.89 : preset === 'Class II' ? 0.82 : preset === 'Defect' ? 0.91 : (0.66 + Math.random() * 0.31);
-    const o = GRADES.filter(x => x !== g);
-    const rem = Math.max(0, 1 - c);
-    const w1 = 0.55;
-    const w2 = 0.30;
-    const w3 = 0.15;
-    const p = { [g]: c, [o[0]]: rem * w1, [o[1]]: rem * w2, [o[2]]: rem * w3 };
-    const total = preset === 'Extra Class' ? 24 : preset === 'Class I' ? 22 : preset === 'Class II' ? 20 : preset === 'Defect' ? 16 : 20;
-    const base = {
-      g,
+    const counts = buildDemoCounts(probs, total);
+    const grading = evaluateSampleGrading({ counts, avgConfidence: c });
+    const p = {};
+    GRADES.forEach(cls => {
+      p[cls] = (grading.classPercentages?.[cls] || 0) / 100;
+    });
+    return {
+      g: grading.dominantClass,
       c,
       rv: c < 0.75,
       img: img || null,
       p,
-      total,
-      counts: buildDemoCounts(p, total),
+      total: grading.totalKernels,
+      counts: grading.counts,
+      classPercentages: grading.classPercentages,
+      dominantClass: grading.dominantClass,
+      dominantClassShare: grading.dominantClassShare,
+      tiedClasses: grading.tiedClasses,
+      isAmbiguous: grading.isAmbiguous,
+      isUnsuccessful: grading.isUnsuccessful,
+      defectCount: grading.defectCount,
+      defectRate: grading.defectRate,
+      defectWarning: grading.defectWarning,
+      rescanRecommended: grading.rescanRecommended,
+      defects: null,
     };
-    return { ...base, defects: suggestDefects(base), autoDefects: true, defectsConfirmed: false };
   };
 
   const analyze = async (source = 'pi', captureId = null) => {
@@ -562,7 +592,7 @@ export function AppProvider({ children }) {
       const demoRecord = buildScanRecord({
         ...rawDemo,
         ts: Date.now(),
-        model: 'YOLO11n-cls (Demo)',
+        model: 'YOLO26n (Demo)',
         fromPi: false,
       });
 
@@ -599,11 +629,9 @@ export function AppProvider({ children }) {
       sfx('step', 1);
     }, 450);
 
-    const piRes = (source === 'phone' && activePhoto)
-      ? await classifyKernel(activePiUrl, activePhoto, { signal: controller.signal })
-      : captureId
-        ? await analyzeCaptureOnPi(activePiUrl, captureId, { signal: controller.signal, originalImg: activePhoto })
-        : await scanFromPi(activePiUrl, { signal: controller.signal });
+    const piRes = captureId
+      ? await analyzeCaptureOnPi(activePiUrl, captureId, { signal: controller.signal, originalImg: activePhoto })
+      : await scanFromPi(activePiUrl, { signal: controller.signal });
 
     // Exclude cancelled / superseded analyses immediately
     if (analyzeTokenRef.current !== token || piRes.aborted) {
@@ -623,7 +651,7 @@ export function AppProvider({ children }) {
         ic: 'alert-circle-outline',
         bad: 1,
         title: 'Cannot grade without Pi 5',
-        body: `${piRes.error || 'Raspberry Pi 5 server & YOLO11n-cls model are unreachable.'}\n\nConnect your Pi 5 on the same Wi-Fi, or switch to Demo mode to test offline.`,
+        body: `${piRes.error || 'Raspberry Pi server & YOLO26n model are unreachable.'}\n\nConnect your Pi on the same Wi-Fi, or switch to Demo mode to test offline.`,
         btns: [
           ['Use Demo mode', 'gold', () => { close(); setDemo(true); setDev(1); toast('Demo mode enabled'); }],
           ['Edit Pi IP', 'sec', () => { close(); goTab('set'); }],
@@ -638,22 +666,25 @@ export function AppProvider({ children }) {
       ...piRes.result,
       ts,
       originalImg: piRes.result.originalImg || activePhoto || null,
-      img: piRes.result.annotatedImg || piRes.result.img || activePhoto || null,
-      defects: Array.isArray(piRes.result.defects) ? piRes.result.defects : suggestDefects(piRes.result),
-      autoDefects: true,
-      defectsConfirmed: true,
+      img: piRes.result.originalImg || activePhoto || piRes.result.img || null,
+      defects: Array.isArray(piRes.result.defects) ? piRes.result.defects : null,
       fromPi: true,
     });
 
-    // Store annotated & original images in durable local app storage so history works when Pi disconnects
+    // Store original image in durable local app storage so history works when Pi disconnects
     const durableRecord = await persistScanImages(rawRecord);
     if (analyzeTokenRef.current !== token) return;
 
-    // Immediately upsert into shared AppContext state and persist via AsyncStorage
-    const { next, record } = upsertScanRecord(durableRecord, false);
+    // Do not persist unsuccessful (0-kernel) scans to history
+    let saveRes = { ok: true };
+    let record = durableRecord;
+    if (!durableRecord.isUnsuccessful) {
+      const upserted = upsertScanRecord(durableRecord, false);
+      record = upserted.record;
+      saveRes = await persistStateNow({ hr: upserted.next });
+      if (analyzeTokenRef.current !== token) return;
+    }
     setCur(record);
-    const saveRes = await persistStateNow({ hr: next });
-    if (analyzeTokenRef.current !== token) return;
 
     scheduleAnalyzeTimer(() => {
       if (analyzeTokenRef.current !== token) return;
@@ -802,57 +833,32 @@ export function AppProvider({ children }) {
 
   const openRecommendations = (scanObj, histIdx = null, fromHistory = false) => {
     if (!scanObj) return;
-    const autoList = Array.isArray(scanObj.defects) ? scanObj.defects : suggestDefects(scanObj);
-    const payload = { ...scanObj, g: normGrade(scanObj.g), defects: autoList, histIdx, fromHistory };
+    const payload = { ...scanObj, g: scanObj.g ? normGrade(scanObj.g) : null, histIdx, fromHistory };
     setRecScan(payload);
     close();
     setScr('recs', 1);
   };
 
-  const openDefectEditor = (scanObj, returnTo = 'res', histIdx = null, fromHistory = false) => {
-    if (!scanObj) return;
-    const autoList = Array.isArray(scanObj.defects) ? scanObj.defects : suggestDefects(scanObj);
-    const payload = { ...scanObj, g: normGrade(scanObj.g), defects: autoList, histIdx, fromHistory, returnTo };
-    setRecScan(payload);
-    close();
-    setScr('defects', 1);
-  };
-
-  const saveScanDefects = (defects) => {
-    const activeRec = stateRef.current.recScan;
-    const activeCur = stateRef.current.cur;
-    const targetId = activeRec?.id || activeCur?.id || null;
-    const fallbackIdx = activeRec?.histIdx ?? null;
-
-    setRecScan(prev => (prev ? { ...prev, defects, defectsConfirmed: true } : prev));
-    const { idx } = updateScanFieldsById(targetId, fallbackIdx, { defects, defectsConfirmed: true });
-    if (idx < 0 && activeCur) {
-      setCur(prev => (prev ? { ...prev, defects, defectsConfirmed: true } : prev));
+  const resolveScanIndex = (idxOrId, listArg = null) => {
+    const list = listArg || (stateRef.current.demo ? stateRef.current.hd : stateRef.current.hr);
+    if (typeof idxOrId === 'string') {
+      return list.findIndex(item => item.id === idxOrId);
     }
+    return typeof idxOrId === 'number' ? idxOrId : -1;
   };
 
-  const saveScanKg = (kg) => {
-    const activeRec = stateRef.current.recScan;
-    const activeCur = stateRef.current.cur;
-    const targetId = activeRec?.id || activeCur?.id || null;
-    const fallbackIdx = activeRec?.histIdx ?? null;
-
-    setRecScan(prev => (prev ? { ...prev, kg } : prev));
-    const { idx } = updateScanFieldsById(targetId, fallbackIdx, { kg });
-    if (idx < 0 && activeCur) {
-      setCur(prev => (prev ? { ...prev, kg } : prev));
-    }
-  };
-
-  const confirmDelete = (i) => {
+  const confirmDelete = (idxOrId) => {
     const list = stateRef.current.demo ? stateRef.current.hd : stateRef.current.hr;
+    const i = resolveScanIndex(idxOrId, list);
     const h = list[i];
     if (!h) return;
+    const gradeLabel = h.g && GN[h.g] ? GN[h.g][0] : (h.isAmbiguous ? 'Ambiguous sample' : 'Scan');
+    const confStr = fmtConf(h.c);
     setSheet({
       ic: 'trash-outline',
       bad: 1,
       title: 'Delete this scan?',
-      body: `${GN[h.g][0]} (${pc(h.c)}%) will be permanently removed from your history. This can’t be undone.`,
+      body: `${gradeLabel} (${confStr}) will be permanently removed from your history. This can’t be undone.`,
       btns: [
         ['Cancel', 'sec', () => detail(i)],
         ['Delete', 'red', () => removeScan(i)],
@@ -882,8 +888,9 @@ export function AppProvider({ children }) {
     toast('Scan deleted');
   };
 
-  const detail = (i, listArg = null) => {
+  const detail = (idxOrId, listArg = null) => {
     const list = listArg || (stateRef.current.demo ? stateRef.current.hd : stateRef.current.hr);
+    const i = resolveScanIndex(idxOrId, list);
     const h = list[i];
     if (!h) return;
     const bucket = getDayBucket(h);
@@ -894,15 +901,15 @@ export function AppProvider({ children }) {
         ? `Yesterday ${timeStr}`
         : timeStr || 'Earlier';
     const why = buildWhySummary(h);
-    const displayImg = h.annotatedImg || h.img || h.originalImg || null;
+    const displayImg = h.originalImg || h.img || h.annotatedImg || null;
     const rows = [
-      ['Confidence', pc(h.c) + '%'],
+      ['Confidence', fmtConf(h.c)],
       ['Scanned', scannedLabel],
       ...(typeof h.total === 'number' ? [['Kernels', `${h.total} pcs`]] : []),
-      ['Model', h.model || 'yolo11n-cls 1.0.0'],
-      ['Status', h.r ? 'Flagged for review' : 'Confident'],
+      ...(typeof h.defectRate === 'number' ? [['Defect rate', `${h.defectRate.toFixed(1)}%`]] : []),
+      ['Model', h.model || 'YOLO26n'],
+      ['Status', h.defectWarning ? 'Defect warning' : (h.r ? 'Flagged for review' : 'Confident')],
       ...(h.x ? [['Expert class', h.x]] : []),
-      ...(h.kg ? [['Batch weight', `${h.kg} kg`]] : []),
     ];
     setSheet({
       node: (
@@ -913,12 +920,8 @@ export function AppProvider({ children }) {
                 sfx('tap');
                 setZoomImg({
                   img: displayImg,
-                  annotatedImg: h.annotatedImg || null,
-                  originalImg: h.originalImg || null,
-                  kernels: h.kernels || null,
-                  imageWidth: h.imageWidth || null,
-                  imageHeight: h.imageHeight || null,
-                  initialMode: h.annotatedImg ? 'annotated' : 'original',
+                  originalImg: h.originalImg || displayImg,
+                  initialMode: 'original',
                 });
               }
             }}
@@ -943,11 +946,13 @@ export function AppProvider({ children }) {
             {displayImg ? (
               <Image source={{ uri: displayImg }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
             ) : (
-              <Kernel g={h.g} size={76} rot={-18} />
+              <Kernel g={h.g || 'Class I'} size={76} rot={-18} />
             )}
           </Pressable>
           {displayImg && <Txt s={11.5} c={T.mute} style={{ marginTop: 5 }}>Tap photo to zoom</Txt>}
-          <Txt s={26} w="800" style={{ textAlign: 'center', marginTop: 10 }}>{GN[h.g][0]}</Txt>
+          <Txt s={26} w="800" style={{ textAlign: 'center', marginTop: 10 }}>
+            {h.g && GN[h.g] ? GN[h.g][0] : (h.isAmbiguous ? 'Ambiguous Sample' : 'Scan Details')}
+          </Txt>
           <Txt s={14} c={T.mute} style={{ textAlign: 'center', marginTop: 3 }}>{why.headline}</Txt>
 
           <Card style={{
@@ -1010,7 +1015,7 @@ export function AppProvider({ children }) {
       ),
       btns: [
         ['Delete', 'red', () => confirmDelete(i)],
-        ['Advice & Calc', 'gold', () => openRecommendations(h, i, true)],
+        ['Recommendations', 'gold', () => openRecommendations(h, i, true)],
       ],
     });
   };
@@ -1042,7 +1047,7 @@ export function AppProvider({ children }) {
     snd, toggleSnd, anim, toggleAnim,
     piUrl, setPiUrl, recScan, setRecScan, zoomImg, setZoomImg, demoSim, setDemoSim,
     seenOnb, setSeenOnb, skipPrep, setSkipPrep, completeOnboarding,
-    openRecommendations, openDefectEditor, saveScanDefects, saveScanKg, confirmDelete,
+    openRecommendations, confirmDelete,
     persistError, retryPersist, hydrated,
     sys, dark, setDark, T,
     scr, setScr, goTab, navDir,

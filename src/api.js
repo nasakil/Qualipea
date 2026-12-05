@@ -1,4 +1,5 @@
-import { GRADES, normGrade } from './theme';
+import { GRADES, parseValidGrade } from './theme';
+import { evaluateSampleGrading } from './grading';
 
 export const DEFAULT_PI_URL = 'http://192.168.137.31:8000';
 
@@ -24,7 +25,7 @@ export function piCaptureImageUrl(baseUrl, captureId) {
 
 /**
  * Builds a minimal, self-contained HTML page for WebView that displays the Pi 5
- * MJPEG `/stream` full-bleed with `object-fit: cover` and posts real frame-load,
+ * MJPEG `/stream` full-bleed with `object-fit: contain` and posts real frame-load,
  * error, and stall events back to React Native.
  */
 export function buildStreamHtml(streamUrl) {
@@ -47,7 +48,7 @@ export function buildStreamHtml(streamUrl) {
     display: block;
     width: 100vw;
     height: 100vh;
-    object-fit: cover;
+    object-fit: contain;
     background: #111613;
   }
 </style>
@@ -168,32 +169,23 @@ export async function checkPiHealth(baseUrl) {
   return { ok: false, url: base, error: lastError || 'Unable to reach Raspberry Pi 5' };
 }
 
-function normalizeProbabilities(data, g, c) {
+function normalizeProbabilities(data) {
   const src = data?.percentages || data?.probabilities || data?.probs || data?.scores || null;
-  if (src && typeof src === 'object') {
-    const out = {};
-    let found = 0;
-    for (const [rawKey, rawVal] of Object.entries(src)) {
-      const v = Number(rawVal);
-      if (Number.isNaN(v)) continue;
-      const mapped = normGrade(rawKey);
-      const frac = v > 1 ? v / 100 : v;
-      out[mapped] = (out[mapped] || 0) + frac;
-      found++;
-    }
-    if (found >= 2) {
-      GRADES.forEach(k => { if (typeof out[k] !== 'number') out[k] = 0; });
-      return out;
-    }
+  if (!src || typeof src !== 'object') return null;
+  const out = {};
+  let found = 0;
+  for (const [rawKey, rawVal] of Object.entries(src)) {
+    const v = Number(rawVal);
+    if (Number.isNaN(v)) continue;
+    const mapped = parseValidGrade(rawKey);
+    if (!mapped) continue;
+    const frac = v > 1 ? v / 100 : v;
+    out[mapped] = (out[mapped] || 0) + frac;
+    found++;
   }
-  const rem = Math.max(0, 1 - c);
-  const others = GRADES.filter(x => x !== g);
-  return {
-    [g]: c,
-    [others[0]]: rem * 0.55,
-    [others[1]]: rem * 0.30,
-    [others[2]]: rem * 0.15,
-  };
+  if (found === 0) return null;
+  GRADES.forEach(k => { if (typeof out[k] !== 'number') out[k] = 0; });
+  return out;
 }
 
 function normalizeBbox(raw) {
@@ -217,13 +209,14 @@ function normalizeBbox(raw) {
 }
 
 function normalizeKernels(rawKernels) {
-  if (!Array.isArray(rawKernels) || rawKernels.length === 0) return null;
+  if (!Array.isArray(rawKernels)) return null;
   const out = [];
   for (let i = 0; i < rawKernels.length; i++) {
     const k = rawKernels[i];
     if (!k || typeof k !== 'object') continue;
     const rawLabel = k.grade ?? k.class ?? k.label ?? k.predicted_class ?? k.prediction;
-    if (rawLabel === undefined || rawLabel === null) continue;
+    const parsedGrade = parseValidGrade(rawLabel);
+    if (!parsedGrade) continue;
     let conf = Number(k.confidence ?? k.score ?? k.probability);
     if (Number.isNaN(conf)) conf = null;
     else {
@@ -233,39 +226,73 @@ function normalizeKernels(rawKernels) {
     const bbox = normalizeBbox(k.bbox ?? k.box ?? k.rect ?? k);
     out.push({
       id: k.id ?? (i + 1),
-      grade: normGrade(rawLabel),
+      grade: parsedGrade,
       rawLabel: String(rawLabel),
       confidence: conf,
       bbox,
     });
   }
-  return out.length > 0 ? out : null;
+  return out;
 }
 
-function parsePredictionPayload(data, base, fallbackOriginalImg = null) {
-  const rawGrade = data.grade ?? data.predicted_class ?? data.class ?? data.label ?? data.prediction;
-  const g = normGrade(rawGrade);
-  let c = Number(data.avg_confidence ?? data.confidence ?? data.score ?? data.probability ?? 0.88);
-  if (Number.isNaN(c)) c = 0.88;
-  if (c > 1) c = c / 100;
-  c = Math.max(0, Math.min(1, c));
+export function parsePredictionPayload(data, base, fallbackOriginalImg = null) {
+  if (!data || typeof data !== 'object') {
+    throw new Error('Malformed API response payload');
+  }
 
-  // Annotated image with AI bounding boxes (from preview: true)
-  const annotatedImg =
-    toDataUri(data.preview_base64 || data.annotated_base64) ||
-    resolvePiUrl(base, data.preview_url || data.annotated_image_url || data.annotated_url) ||
-    null;
+  const rawConf = data.avg_confidence ?? data.confidence ?? data.score ?? data.probability;
+  let c = rawConf !== undefined && rawConf !== null ? Number(rawConf) : null;
+  if (c !== null && !Number.isFinite(c)) c = null;
+  if (c !== null) {
+    if (c > 1) c = c / 100;
+    c = Math.max(0, Math.min(1, c));
+  }
 
-  // Clean original image (preserved so user can toggle Annotated <-> Original)
-  let originalImg =
+  // Clean original image (primary visual for Result, History, and Zoom)
+  const originalImg =
     resolvePiUrl(base, data.image_url || data.original_image_url) ||
     (data.capture_id ? piCaptureImageUrl(base, data.capture_id) : null) ||
     fallbackOriginalImg ||
     null;
 
-  // Default to AI-annotated image when available; fall back to original
-  const img = annotatedImg || originalImg || null;
-  const kernels = normalizeKernels(data.kernels || data.detections || data.predictions);
+  // Optional annotated image kept only for internal/research debugging
+  const annotatedImg =
+    toDataUri(data.preview_base64 || data.annotated_base64) ||
+    resolvePiUrl(base, data.preview_url || data.annotated_image_url || data.annotated_url) ||
+    null;
+
+  const img = originalImg || annotatedImg || null;
+  const rawKernelsArr = data.kernels || data.detections || data.predictions;
+  const kernels = Array.isArray(rawKernelsArr) ? normalizeKernels(rawKernelsArr) : null;
+
+  const grading = evaluateSampleGrading({
+    counts: data.counts || null,
+    kernels,
+    avgConfidence: c,
+  });
+
+  const rawGrade = data.grade ?? data.predicted_class ?? data.class ?? data.label ?? data.prediction;
+  const parsedBackendGrade = rawGrade !== undefined && rawGrade !== null ? parseValidGrade(rawGrade) : null;
+  if (rawGrade !== undefined && rawGrade !== null && !parsedBackendGrade && !grading.countsAvailable) {
+    throw new Error(`Invalid classification label from server: ${String(rawGrade)}`);
+  }
+
+  let g = null;
+  if (grading.countsAvailable) {
+    g = grading.dominantClass;
+  } else {
+    g = parsedBackendGrade;
+  }
+
+  let p = null;
+  if (grading.countsAvailable && !grading.isUnsuccessful && grading.classPercentages) {
+    p = {};
+    GRADES.forEach(cls => {
+      p[cls] = (grading.classPercentages[cls] || 0) / 100;
+    });
+  } else {
+    p = normalizeProbabilities(data);
+  }
 
   const imageWidth = Number(data.image_width ?? data.width ?? data.image_size?.[0]);
   const imageHeight = Number(data.image_height ?? data.height ?? data.image_size?.[1]);
@@ -273,20 +300,31 @@ function parsePredictionPayload(data, base, fallbackOriginalImg = null) {
   return {
     g,
     c,
-    rv: c < 0.75,
+    rv: c !== null ? c < 0.75 : false,
     img,
     annotatedImg,
     originalImg,
-    p: normalizeProbabilities(data, g, c),
-    model: data.model || 'YOLO11n-cls',
-    price: typeof (data.price ?? data.reference_price) === 'number' ? (data.price ?? data.reference_price) : null,
-    priceSource: data.price_source || data.source || null,
+    p,
+    model: data.model || 'YOLO26n',
+    price: null,
+    priceSource: null,
     reason: data.reason || data.explanation || null,
-    defects: Array.isArray(data.defects) ? data.defects : undefined,
+    defects: Array.isArray(data.defects) ? data.defects : null,
     captureId: data.capture_id || null,
-    gradeShare: typeof data.grade_share === 'number' ? data.grade_share : null,
-    total: typeof data.total_kernels === 'number' ? data.total_kernels : (typeof data.total === 'number' ? data.total : (kernels ? kernels.length : null)),
-    counts: data.counts || null,
+    gradeShare: grading.countsAvailable ? grading.dominantClassShare : (typeof data.grade_share === 'number' ? data.grade_share : null),
+    total: grading.countsAvailable ? grading.totalKernels : (typeof data.total_kernels === 'number' ? data.total_kernels : (typeof data.total === 'number' ? data.total : null)),
+    counts: grading.counts,
+    classPercentages: grading.classPercentages,
+    dominantClass: grading.dominantClass,
+    dominantClassShare: grading.dominantClassShare,
+    tiedClasses: grading.tiedClasses,
+    isAmbiguous: grading.isAmbiguous,
+    isUnsuccessful: grading.isUnsuccessful,
+    defectCount: grading.defectCount,
+    defectRate: grading.defectRate,
+    defectWarning: grading.defectWarning,
+    rescanRecommended: grading.rescanRecommended,
+    captureQuality: data.quality || null,
     kernels,
     imageWidth: Number.isFinite(imageWidth) && imageWidth > 0 ? imageWidth : null,
     imageHeight: Number.isFinite(imageHeight) && imageHeight > 0 ? imageHeight : null,
@@ -327,8 +365,8 @@ export async function captureFromPi(baseUrl, options = {}) {
 }
 
 /**
- * Step 4 of Pi flow: POST /analyze {"capture_id": "...", "preview": true}
- * Crops kernels, classifies with YOLO11n-cls, and returns majority grade + AI-annotated preview with bounding boxes.
+ * Step 4 of Pi flow: POST /analyze {"capture_id": "...", "preview": false}
+ * Crops kernels, classifies with YOLO26n, and returns majority grade with clean original image.
  */
 export async function analyzeCaptureOnPi(baseUrl, captureId, options = {}) {
   const base = normalizeUrl(baseUrl);
@@ -341,14 +379,17 @@ export async function analyzeCaptureOnPi(baseUrl, captureId, options = {}) {
           Accept: 'application/json',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ capture_id: captureId, preview: true }),
+        body: JSON.stringify({ capture_id: captureId, preview: false }),
         signal: options.signal,
       },
       45000
     );
-    const data = await res.json().catch(() => ({}));
+    const data = await res.json().catch(() => null);
     if (!res.ok) {
-      return { ok: false, error: data.error || `Analyze failed (HTTP ${res.status})` };
+      return { ok: false, error: data?.error || `Analyze failed (HTTP ${res.status})` };
+    }
+    if (!data || typeof data !== 'object') {
+      return { ok: false, error: 'Malformed JSON response from Pi 5' };
     }
     return {
       ok: true,
@@ -370,51 +411,4 @@ export async function scanFromPi(baseUrl, options = {}) {
   const cap = await captureFromPi(baseUrl, options);
   if (!cap.ok) return cap;
   return analyzeCaptureOnPi(baseUrl, cap.captureId, { ...options, originalImg: cap.imageUrl });
-}
-
-/**
- * Phone-camera upload flow: tries POST /grade (tray photo) first,
- * and falls back to POST /predict (single kernel) if /grade returns 422 (too few kernels).
- */
-export async function classifyKernel(baseUrl, imageUri, options = {}) {
-  const base = normalizeUrl(baseUrl);
-  const endpoints = ['/grade', '/predict'];
-  let lastError = null;
-
-  for (const ep of endpoints) {
-    try {
-      const form = new FormData();
-      form.append('image', { uri: imageUri, name: 'kernel.jpg', type: 'image/jpeg' });
-      form.append('preview', 'true');
-
-      const res = await fetchWithTimeout(
-        `${base}${ep}`,
-        { method: 'POST', body: form, headers: { Accept: 'application/json' }, signal: options.signal },
-        30000
-      );
-
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 422 && ep === '/grade') {
-        lastError = data.error || 'Too few kernels for tray grade';
-        continue; // fall back to single-kernel /predict
-      }
-      if (res.status === 404 || res.status === 405) continue;
-      if (!res.ok) {
-        lastError = data.error || `HTTP ${res.status}`;
-        continue;
-      }
-
-      return {
-        ok: true,
-        result: parsePredictionPayload(data, base, imageUri),
-      };
-    } catch (err) {
-      if (options.signal?.aborted) {
-        return { ok: false, aborted: true, error: 'Analysis cancelled' };
-      }
-      lastError = err?.name === 'AbortError' ? 'Inference timed out' : (err?.message || 'Upload failed');
-    }
-  }
-
-  return { ok: false, error: lastError || 'Could not classify on Pi 5' };
 }

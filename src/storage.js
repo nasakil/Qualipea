@@ -146,7 +146,7 @@ export async function persistScanImages(scan) {
 
   const annotatedImg = annRes.uri || rawAnnotated || null;
   const originalImg = origRes.uri || rawOriginal || null;
-  const img = annotatedImg || originalImg || scan.img || null;
+  const img = originalImg || annotatedImg || scan.img || null;
 
   return {
     ...scan,

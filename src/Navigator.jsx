@@ -15,7 +15,6 @@ import ScanPrep from './screens/ScanPrep';
 import Scanner from './screens/Scanner';
 import Processing from './screens/Processing';
 import Result from './screens/Result';
-import DefectSelection from './screens/DefectSelection';
 import Recommendations from './screens/Recommendations';
 import History from './screens/History';
 import Dashboard from './screens/Dashboard';
@@ -29,7 +28,6 @@ const MAP={
   cam:Scanner,
   proc:Processing,
   res:Result,
-  defects:DefectSelection,
   recs:Recommendations,
   hist:History,
   dash:Dashboard,
@@ -55,7 +53,7 @@ export default function Navigator(){
         if(!s.sheet.lock)s.close();
         return true;
       }
-      if(s.scr==='defects'||s.scr==='recs'){s.setScr(s.recScan?.fromHistory?'hist':'res',-1);return true}
+      if(s.scr==='recs'){s.setScr(s.recScan?.fromHistory?'hist':'res',-1);return true}
       if(s.scr==='res'){s.askDiscard();return true}
       if(s.scr==='prep'||s.scr==='cam'){s.setScr('home',-1);return true}
       if(s.scr==='proc')return true;

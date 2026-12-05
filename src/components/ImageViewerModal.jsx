@@ -152,32 +152,18 @@ export default function ImageViewerModal() {
     lastTapY: 0,
   });
 
-  const hasVectorBoxes = Boolean(
-    payload?.kernels?.some(k => Array.isArray(k?.bbox) && k.bbox.length === 4)
-  );
-  const hasDistinctAnnotated = Boolean(
-    payload?.annotatedImg && payload?.originalImg && payload.annotatedImg !== payload.originalImg
-  );
-  const canToggleMode = hasDistinctAnnotated || (hasVectorBoxes && Boolean(payload?.originalImg || payload?.img));
-
   const activeUri = useMemo(() => {
     if (!payload) return null;
-    if (viewMode === 'original') {
-      return payload.originalImg || payload.img || payload.annotatedImg;
-    }
-    return payload.annotatedImg || payload.img || payload.originalImg;
-  }, [payload, viewMode]);
+    return payload.originalImg || payload.img || payload.annotatedImg;
+  }, [payload]);
 
-  const showVectorOverlay = Boolean(
-    viewMode === 'annotated' &&
-    !payload?.annotatedImg &&
-    hasVectorBoxes
-  );
+  const showVectorOverlay = false;
+  const canToggleMode = false;
 
   // Reset mode & transform when opening a new image
   useEffect(() => {
     if (!payload) return;
-    setViewMode(payload.initialMode || (payload.annotatedImg || hasVectorBoxes ? 'annotated' : 'original'));
+    setViewMode('original');
     tfRef.current = { scale: 1, tx: 0, ty: 0 };
     animScale.setValue(1);
     animTx.setValue(0);
@@ -188,7 +174,7 @@ export default function ImageViewerModal() {
     } else {
       setNatSize({ width: 0, height: 0 });
     }
-  }, [payload, hasVectorBoxes, animScale, animTx, animTy]);
+  }, [payload, animScale, animTx, animTy]);
 
   // Measure natural image dimensions to preserve original aspect ratio
   useEffect(() => {

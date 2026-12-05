@@ -8,19 +8,13 @@ import { sfx } from '../sound';
 
 const CHAMBER_STEPS = [
   ['cube-outline', 'Spread kernels on tray', 'Place 5+ kernels on the tray, spaced apart so they don’t touch.'],
-  ['flash-outline', 'Close the lid', 'The LED ring turns on and shuts out room light.'],
+  ['flash-outline', 'Close the lid', 'The LED light turns on and shuts out room light.'],
   ['scan-outline', 'Hold still', 'Don’t move the chamber while the RPi camera captures.'],
-];
-
-const CAMERA_STEPS = [
-  ['cube-outline', 'Spread kernels on tray', 'Place 5+ kernels on a plain tray, spaced apart so they don’t touch.'],
-  ['sunny-outline', 'Use even lighting', 'Avoid harsh shadows so every kernel stands out clearly.'],
-  ['scan-outline', 'Fit whole tray in frame', 'Keep the entire tray inside the frame with even lighting.'],
 ];
 
 export default function ScanPrep() {
   const { T, dark, demo, setDemo, dev, setDev, piInfo, piUrl, refreshPiStatus, setScr, openCam, toast, anim, skipPrep, setSkipPrep } = useApp();
-  const steps = demo ? CHAMBER_STEPS : CAMERA_STEPS;
+  const steps = CHAMBER_STEPS;
   const fade = useRef(new Animated.Value(anim ? 0 : 1)).current;
   const slide = useRef(new Animated.Value(anim ? 14 : 0)).current;
   const [checking, setChecking] = useState(false);
@@ -58,13 +52,13 @@ export default function ScanPrep() {
       tag: demo ? 'Demo' : (checking ? 'Checking…' : piOnline ? 'Online' : 'Offline'),
     },
     {
-      label: 'Camera Feed',
-      sub: demo ? 'Demo preview active' : (piOnline ? (piInfo?.cameraReady ? `${piInfo.cameraBackend || 'picamera2'} ready` : 'RPi cam unavailable · Phone ready') : 'Phone preview only'),
+      label: 'RPi Camera Module 3',
+      sub: demo ? 'Demo preview active' : (piOnline ? (piInfo?.cameraReady ? `${piInfo.cameraBackend || 'picamera2'} ready` : 'Camera not ready on Pi 5') : 'Unavailable until Pi 5 connects'),
       ok: camOk,
-      tag: demo ? 'Demo' : (piInfo?.cameraReady ? 'RPi Cam' : 'Phone'),
+      tag: demo ? 'Demo' : (piOnline && piInfo?.cameraReady ? 'RPi Cam' : 'Offline'),
     },
     {
-      label: 'YOLO11n-cls Model',
+      label: 'YOLO26n Model',
       sub: demo ? 'Simulated grading' : (piOnline ? `${piInfo?.classesCount || 4} classes loaded` : 'Required for live grading'),
       ok: modelOk,
       tag: demo ? 'Demo' : (modelOk ? 'Ready' : 'Missing'),

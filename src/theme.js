@@ -35,14 +35,20 @@ export const COL={
   'Defect':['#a8763f','#573619'],
 };
 
-export function normGrade(raw){
+export function parseValidGrade(raw){
+  if(raw===null||raw===undefined)return null;
   if(GRADES.includes(raw))return raw;
-  const s=String(raw||'').toUpperCase().trim();
-  if(s==='A'||s.includes('EXTRA'))return 'Extra Class';
-  if(s==='C1'||s.includes('CLASS I')&&!s.includes('CLASS II'))return 'Class I';
-  if(s==='B'||s==='C2'||s.includes('CLASS II')||s.includes('CLASS 2'))return 'Class II';
+  const s=String(raw).toUpperCase().trim();
+  if(!s)return null;
+  if(s==='A'||s==='EX'||s.includes('EXTRA'))return 'Extra Class';
+  if(s==='C1'||s==='I'||(s.includes('CLASS I')&&!s.includes('CLASS II'))||s==='CLASS 1')return 'Class I';
+  if(s==='B'||s==='C2'||s==='II'||s.includes('CLASS II')||s.includes('CLASS 2'))return 'Class II';
   if(s==='C'||s==='DF'||s.includes('DEFECT')||s.includes('REJECT'))return 'Defect';
-  return 'Class I';
+  return null;
+}
+
+export function normGrade(raw,fallback='Class I'){
+  return parseValidGrade(raw)||fallback;
 }
 
 export function fontForWeight(w){
@@ -53,4 +59,5 @@ export function fontForWeight(w){
   return 'OpenRunde-Regular';
 }
 
-export const pc=c=>Math.round((c||0)*100);
+export const pc=c=>(typeof c==='number'&&Number.isFinite(c)?Math.round(c*100):null);
+export const fmtConf=c=>{const v=pc(c);return v!==null?`${v}%`:'n/a';};
