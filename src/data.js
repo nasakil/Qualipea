@@ -195,7 +195,7 @@ export const TROUBLESHOOT_STEPS=[
 ];
 
 export const HARDWARE_SPECS=[
-  ['Raspberry Pi 4 4GB','Quad-core ARM processor · runs local YOLO26n & Flask API'],
+  ['Raspberry Pi 4 4Gb','Quad-core ARM processor · runs local YOLO26n & Flask API'],
   ['Raspberry Pi Camera Module 3','12 MP · captures peanut kernel images inside the chamber'],
   ['LED light','Uniform white illumination inside the imaging chamber'],
   ['Imaging Chamber','Custom enclosure with matte background to shut out room glare'],

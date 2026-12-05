@@ -46,14 +46,14 @@ export default function ScanPrep() {
 
   const checklist = [
     {
-      label: 'Raspberry Pi 5 API',
+      label: 'Raspberry Pi 4 4Gb API',
       sub: demo ? 'Simulated (Demo mode)' : (piOnline ? piUrl.replace(/^https?:\/\//, '') : 'Offline — not reachable'),
       ok: demo || piOnline,
       tag: demo ? 'Demo' : (checking ? 'Checking…' : piOnline ? 'Online' : 'Offline'),
     },
     {
       label: 'RPi Camera Module 3',
-      sub: demo ? 'Demo preview active' : (piOnline ? (piInfo?.cameraReady ? `${piInfo.cameraBackend || 'picamera2'} ready` : 'Camera not ready on Pi 5') : 'Unavailable until Pi 5 connects'),
+      sub: demo ? 'Demo preview active' : (piOnline ? (piInfo?.cameraReady ? `${piInfo.cameraBackend || 'picamera2'} ready` : 'Camera not ready on Pi 4') : 'Unavailable until Pi 4 connects'),
       ok: camOk,
       tag: demo ? 'Demo' : (piOnline && piInfo?.cameraReady ? 'RPi Cam' : 'Offline'),
     },
@@ -100,8 +100,8 @@ export default function ScanPrep() {
         </Txt>
         <Txt s={14.5} c={T.mute} style={{ marginTop: 4, lineHeight: 20 }}>
           {demo
-            ? 'Demo mode simulates Pi 5 grading so you can test the flow offline.'
-            : 'Check your Pi 5 & model status below before scanning a tray.'}
+            ? 'Demo mode simulates Pi 4 grading so you can test the flow offline.'
+            : 'Check your Pi 4 & model status below before scanning a tray.'}
         </Txt>
 
         {/* System Readiness Checklist Card */}
@@ -191,7 +191,7 @@ export default function ScanPrep() {
               gap: 10,
             }}>
               <Txt s={12.5} w="600" style={{ flex: 1, lineHeight: 17 }}>
-                No Pi 5 / model detected. Test the camera preview or switch to Demo mode.
+                No Pi 4 / model detected. Test the camera preview or switch to Demo mode.
               </Txt>
               <Pressable
                 onPress={() => { sfx('tap'); setDemo(true); setDev(1); toast('Demo mode enabled'); }}

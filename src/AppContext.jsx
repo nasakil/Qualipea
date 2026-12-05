@@ -398,7 +398,7 @@ export function AppProvider({ children }) {
     setSheet({
       load: 1,
       lock: 1,
-      title: 'Connecting to Pi 5',
+      title: 'Connecting to Pi 4',
       body: demo
         ? 'Keep the chamber powered and on the same Wi-Fi.'
         : `Connecting to ${targetUrl}…`,
@@ -421,7 +421,7 @@ export function AppProvider({ children }) {
         setTimeout(() => {
           setDev(1);
           close();
-          toast('Pi 5 connected (Demo)');
+          toast('Pi 4 connected (Demo)');
           sfx('connect');
           cb && cb();
         }, 420);
@@ -429,7 +429,7 @@ export function AppProvider({ children }) {
       return;
     }
 
-    // Real Raspberry Pi 5 HTTP health check
+    // Real Raspberry Pi 4 HTTP health check
     setTimeout(() => {
       setSheet(prev => prev && prev.load ? { ...prev, stepIdx: 1 } : prev);
       sfx('step', 0);
@@ -443,7 +443,7 @@ export function AppProvider({ children }) {
       setSheet({
         ic: 'alert-circle-outline',
         bad: 1,
-        title: 'Can’t reach the Pi 5',
+        title: 'Can’t reach the Pi 4',
         body: `Could not connect to ${res.url} (${res.error}). You can still test the camera preview, or switch to Demo mode for simulated grading.`,
         btns: [
           ['Switch to Demo', 'gold', () => { close(); setDemo(true); setDev(1); toast('Demo mode enabled'); }],
@@ -470,7 +470,7 @@ export function AppProvider({ children }) {
       setTimeout(() => {
         setDev(1);
         close();
-        toast('Pi 5 connected');
+        toast('Pi 4 connected');
         sfx('connect');
         cb && cb();
       }, 350);
@@ -650,7 +650,7 @@ export function AppProvider({ children }) {
       setSheet({
         ic: 'alert-circle-outline',
         bad: 1,
-        title: 'Cannot grade without Pi 5',
+        title: 'Cannot grade without Pi 4',
         body: `${piRes.error || 'Raspberry Pi server & YOLO26n model are unreachable.'}\n\nConnect your Pi on the same Wi-Fi, or switch to Demo mode to test offline.`,
         btns: [
           ['Use Demo mode', 'gold', () => { close(); setDemo(true); setDev(1); toast('Demo mode enabled'); }],
@@ -1036,7 +1036,7 @@ export function AppProvider({ children }) {
       if (i >= 4) {
         clearInterval(iv);
         setDg(-1);
-        toast(piReachable ? 'Diagnostics passed' : 'Pi 5 chamber is offline');
+        toast(piReachable ? 'Diagnostics passed' : 'Pi 4 chamber is offline');
       } else {
         setDg(i);
       }

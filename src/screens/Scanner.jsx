@@ -33,6 +33,7 @@ const LIVE_PAGE_BRIDGE_JS = `
       document.body.style.padding = '0';
       document.body.style.height = '100%';
       document.body.style.overflow = 'hidden';
+      document.body.style.position = 'relative';
       document.body.style.background = '#111613';
     }
     var send = function(type, detail) {
@@ -53,8 +54,12 @@ const LIVE_PAGE_BRIDGE_JS = `
       } catch (_) {}
     };
     if (img) {
-      img.style.width = '100vw';
-      img.style.height = '100vh';
+      img.style.position = 'absolute';
+      img.style.left = '50%';
+      img.style.top = '50%';
+      img.style.width = window.innerHeight + 'px';
+      img.style.height = window.innerWidth + 'px';
+      img.style.transform = 'translate(-50%, -50%) rotate(90deg)';
       img.style.objectFit = 'contain';
       img.style.display = 'block';
       var notified = false;
@@ -95,6 +100,7 @@ export default function Scanner() {
   const [isAppActive, setIsAppActive] = useState(() => AppState.currentState === 'active');
   const [piCaptureId, setPiCaptureId] = useState(null);
   const [piQuality, setPiQuality] = useState(null);
+  const [previewFrame, setPreviewFrame] = useState({ width: 0, height: 0 });
 
   const webViewRef = useRef(null);
   const connectTimerRef = useRef(null);
@@ -238,7 +244,7 @@ export default function Scanner() {
       if (data.type === 'connected') {
         handleStreamConnected();
       } else if (data.type === 'error') {
-        scheduleReconnect('Unable to load live stream from Pi 5');
+        scheduleReconnect('Unable to load live stream from Pi 4');
       }
     } catch (_) { }
   }, [handleStreamConnected, scheduleReconnect]);
@@ -270,7 +276,7 @@ export default function Scanner() {
           toast('Quality check warning — review photo or retake');
         }
       } else {
-        toast(res.error || 'Could not capture from Pi 5');
+        toast(res.error || 'Could not capture from Pi 4');
       }
     } finally {
       setTaking(false);
@@ -299,12 +305,22 @@ export default function Scanner() {
     if (cap) return '✓ Sharp   ✓ Centered   ✓ Ready to grade';
     if (demo) return 'LED 100%   ·   Focus locked   ·   Lid closed';
     if (streamState === 'connected') return 'Live feed active · Tap shutter to capture tray';
-    if (streamState === 'reconnecting') return 'Reconnecting to Raspberry Pi 5 camera…';
-    if (streamState === 'error') return 'Camera preview offline · Tap Retry or check Pi 5';
-    return 'Connecting to Raspberry Pi 5 camera…';
+    if (streamState === 'reconnecting') return 'Reconnecting to Raspberry Pi 4 camera…';
+    if (streamState === 'error') return 'Camera preview offline · Tap Retry or check Pi 4';
+    return 'Connecting to Raspberry Pi 4 camera…';
   })();
 
   const piHostLabel = normalizedPi.replace(/^https?:\/\//, '');
+  const rotatedPreviewStyle = previewFrame.width && previewFrame.height
+    ? {
+        position: 'absolute',
+        width: previewFrame.height,
+        height: previewFrame.width,
+        left: (previewFrame.width - previewFrame.height) / 2,
+        top: (previewFrame.height - previewFrame.width) / 2,
+        transform: [{ rotate: '90deg' }],
+      }
+    : StyleSheet.absoluteFill;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0a0f0c', paddingTop: 56 }}>
@@ -361,13 +377,16 @@ export default function Scanner() {
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
+      }} onLayout={event => {
+        const { width, height } = event.nativeEvent.layout;
+        setPreviewFrame(previous => previous.width === width && previous.height === height ? previous : { width, height });
       }}>
         <>
             {isRpi && (
               cap && photo ? (
                 <Image
                   source={{ uri: photo }}
-                  style={StyleSheet.absoluteFill}
+                  style={rotatedPreviewStyle}
                   resizeMode="contain"
                 />
               ) : shouldStream ? (
@@ -377,7 +396,7 @@ export default function Scanner() {
                     source={{ uri: streamSrc }}
                     onError={() => scheduleReconnect('Unable to load MJPEG stream')}
                     onLoad={handleStreamConnected}
-                    style={StyleSheet.absoluteFill}
+                    style={rotatedPreviewStyle}
                     resizeMode="contain"
                   />
                 ) : (
@@ -401,7 +420,7 @@ export default function Scanner() {
                       bounces={false}
                       overScrollMode="never"
                       onMessage={handleWebViewMessage}
-                      onError={() => scheduleReconnect('Connection to RPi 5 camera failed')}
+                      onError={() => scheduleReconnect('Connection to RPi 4 camera failed')}
                       onHttpError={(e) => scheduleReconnect(`Camera stream HTTP ${e?.nativeEvent?.statusCode || 'error'}`)}
                       onRenderProcessGone={() => scheduleReconnect('Camera renderer restarted')}
                       onContentProcessDidTerminate={() => scheduleReconnect('Camera renderer restarted')}

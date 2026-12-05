@@ -46,8 +46,12 @@ export function buildStreamHtml(streamUrl) {
   }
   #feed {
     display: block;
-    width: 100vw;
-    height: 100vh;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
     object-fit: contain;
     background: #111613;
   }
@@ -166,7 +170,7 @@ export async function checkPiHealth(baseUrl) {
       lastError = err?.name === 'AbortError' ? 'Connection timed out' : (err?.message || 'Network error');
     }
   }
-  return { ok: false, url: base, error: lastError || 'Unable to reach Raspberry Pi 5' };
+  return { ok: false, url: base, error: lastError || 'Unable to reach Raspberry Pi 4' };
 }
 
 function normalizeProbabilities(data) {
@@ -359,7 +363,7 @@ export async function captureFromPi(baseUrl, options = {}) {
     return {
       ok: false,
       aborted: Boolean(options.signal?.aborted),
-      error: err?.name === 'AbortError' ? 'Pi capture timed out' : (err?.message || 'Cannot reach Pi 5'),
+      error: err?.name === 'AbortError' ? 'Pi capture timed out' : (err?.message || 'Cannot reach Pi 4'),
     };
   }
 }
@@ -389,7 +393,7 @@ export async function analyzeCaptureOnPi(baseUrl, captureId, options = {}) {
       return { ok: false, error: data?.error || `Analyze failed (HTTP ${res.status})` };
     }
     if (!data || typeof data !== 'object') {
-      return { ok: false, error: 'Malformed JSON response from Pi 5' };
+      return { ok: false, error: 'Malformed JSON response from Pi 4' };
     }
     return {
       ok: true,
@@ -399,7 +403,7 @@ export async function analyzeCaptureOnPi(baseUrl, captureId, options = {}) {
     return {
       ok: false,
       aborted: Boolean(options.signal?.aborted),
-      error: err?.name === 'AbortError' ? 'Pi analysis timed out' : (err?.message || 'Cannot reach Pi 5'),
+      error: err?.name === 'AbortError' ? 'Pi analysis timed out' : (err?.message || 'Cannot reach Pi 4'),
     };
   }
 }

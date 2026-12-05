@@ -4,7 +4,7 @@ import {Ionicons} from '@expo/vector-icons';
 import {GR,GOLD,GC,useT,useAnim} from '../theme';
 import {sfx} from '../sound';
 
-export const Btn=({t,onPress,kind,icon,busy})=>{
+export const Btn=({t,onPress,kind,icon,busy,fontSize=16})=>{
   const T=useT();
   const anim=useAnim();
   const bg=kind==='gold'?GOLD:kind==='red'?GC.C:kind==='sec'?T.card:GR;
@@ -29,7 +29,7 @@ export const Btn=({t,onPress,kind,icon,busy})=>{
       })}
     >
       {busy?<ActivityIndicator color={fg}/>:icon&&<Ionicons name={icon} size={20} color={fg}/>}
-      <Text style={{color:fg,fontFamily:'OpenRunde-Bold',fontSize:16}}>{t}</Text>
+      <Text numberOfLines={1} style={{color:fg,fontFamily:'OpenRunde-Bold',fontSize,flexShrink:1}}>{t}</Text>
     </Pressable>
   );
 };

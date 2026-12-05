@@ -48,7 +48,7 @@ export default function Home(){
   },[anim,pulse,floatY]);
 
   const dotColor=dev===1?GC.A:dev===2?GOLD:T.mute;
-  const pillLabel=dev===1?(demo?'Pi 5 · Demo':'Pi 5'):dev===2?'Connecting…':'Connect Pi 5';
+  const pillLabel=dev===1?(demo?'Pi 4 · Demo':'Pi 4'):dev===2?'Connecting…':'Connect Pi 4';
 
   const openGuideItem=(item)=>{
     sfx('tap');

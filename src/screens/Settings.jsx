@@ -88,7 +88,7 @@ export default function Settings() {
   };
   const on = dev === 1;
   const R = [
-    ['hardware-chip-outline', 'Raspberry Pi 5', on, on ? `Connected (${piUrl.replace(/^https?:\/\//, '')})` : dev === 2 ? 'Connecting…' : `Offline · ${piUrl.replace(/^https?:\/\//, '')}`],
+    ['hardware-chip-outline', 'Raspberry Pi 4 4Gb', on, on ? `Connected (${piUrl.replace(/^https?:\/\//, '')})` : dev === 2 ? 'Connecting…' : `Offline · ${piUrl.replace(/^https?:\/\//, '')}`],
     ['camera-outline', 'Camera Module 3', on, on ? 'Ready, 12 MP' : 'Unavailable until the Pi connects'],
     ['sunny-outline', 'LED light', on, on ? 'On, lighting is even' : 'Off'],
     ['cube-outline', 'Grading model', on, on ? 'YOLO26n · 4 classes' : 'Can’t check until the Pi connects'],
@@ -166,7 +166,7 @@ export default function Settings() {
       </Card>
 
       <Card style={{ marginTop: 14, borderWidth: 1, borderColor: T.line }}>
-        <Txt w="700" s={15.5}>Raspberry Pi 5 server URL</Txt>
+        <Txt w="700" s={15.5}>Raspberry Pi 4 server URL</Txt>
         <Txt s={12.5} c={T.mute} style={{ marginTop: 2, marginBottom: 10 }}>
           Used when Demo mode is off to connect and grade kernel photos.
         </Txt>
