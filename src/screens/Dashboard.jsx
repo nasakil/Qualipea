@@ -207,7 +207,7 @@ export default function Dashboard() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
                     <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: GC[x] }} />
                     <Text numberOfLines={1} style={{ color: '#ffffffe6', fontSize: 12.5, fontFamily: 'OpenRunde-SemiBold', fontWeight: '600' }}>
-                      {x}
+                      {x === 'Extra Class' ? 'Ex. Class' : x}
                     </Text>
                   </View>
                   <Text style={{ color: '#fff', fontSize: 12.5, fontFamily: 'OpenRunde-Bold', marginLeft: 6 }}>
