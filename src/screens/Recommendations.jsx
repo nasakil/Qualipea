@@ -175,10 +175,7 @@ export default function Recommendations() {
 
           {/* Dynamic Class-Based Recommendations Accordion Cards */}
           <View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <Txt s={17.5} w="800">Post-harvest recommendations</Txt>
-              <Txt s={12} c={T.mute}>{detectedClassEntries.length} detected</Txt>
-            </View>
+            <Txt s={17.5} w="800" style={{ marginBottom: 10 }}>Post-harvest recommendations</Txt>
 
             <View style={{ gap: 10 }}>
               {detectedClassEntries.map(({ cls, count, pct, isLegacyFallback }) => {

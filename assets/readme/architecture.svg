@@ -46,7 +46,7 @@
     <circle cx="42" cy="42" r="3" fill="#e3a63b"/>
 
     <text x="76" y="38" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="18" font-weight="800" fill="#f3faf5">Raspberry Pi 5</text>
-    <text x="76" y="58" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#f0c27a">192.168.137.31:5000</text>
+    <text x="76" y="58" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#f0c27a">10.42.0.1:8000</text>
 
     <text x="20" y="96" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#b7d0c1">• Local Wi-Fi / Hotspot Flask API</text>
     <text x="20" y="118" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#b7d0c1">• Health checks (/health, /status)</text>

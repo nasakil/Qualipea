@@ -188,7 +188,7 @@ export const TROUBLESHOOT_STEPS=[
   ['Plug the ethernet cable of the imaging chamber into your laptop.',null],
   ['Switch on the power of the Raspberry Pi and wait about a minute for it to boot.',null],
   ['On your laptop, open Windows PowerShell.',null],
-  ['Connect to the Pi with this command, then enter the device password:','ssh qualipearpi@192.168.137.31'],
+  ['Connect to the Pi with this command, then enter the device password:','ssh qualipearpi@10.42.0.1'],
   ['Start the Raspberry Pi server and keep the terminal window open:','python3 camera_stream.py'],
   ['On your phone, connect to the Wi-Fi network "qualipea" (password: peanut123) or your shared hotspot.',null],
   ['Return to Settings or Home and tap Connect chamber. You can now grade freely!',null],

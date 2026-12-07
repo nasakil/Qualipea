@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, Pressable, Animated, Image, useColorScheme } from 'react-native';
+import { View, Text, Pressable, Image, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GR, GC, GRADES, normGrade, pc, fmtConf, LT, DK, Th, AnimCtx } from './theme';
 import { GN, SEED, buildWhySummary } from './data';
@@ -192,7 +192,6 @@ export function AppProvider({ children }) {
   const setHist = demo ? setHd : setHr;
   const tabs = ['home', 'hist', 'dash', 'set'];
   const ob = useRef(null);
-  const scan = useRef(new Animated.Value(0)).current;
   const toastTimer = useRef(null);
 
   // Refs to guarantee async workflows never read stale closures
@@ -271,7 +270,7 @@ export function AppProvider({ children }) {
           if (typeof saved.seenOnb === 'boolean') setSeenOnb(saved.seenOnb);
           if (typeof saved.skipPrep === 'boolean') setSkipPrep(saved.skipPrep);
           if (typeof saved.piUrl === 'string' && saved.piUrl.trim()) {
-            const migratedUrl = saved.piUrl.trim() === 'http://192.168.137.31:5000'
+            const migratedUrl = ['http://192.168.137.31:5000', 'http://192.168.137.31:8000'].includes(normalizeUrl(saved.piUrl))
               ? DEFAULT_PI_URL
               : saved.piUrl;
             setPiUrl(migratedUrl);
@@ -311,22 +310,6 @@ export function AppProvider({ children }) {
   };
 
   useEffect(() => { initAudio(); }, []);
-
-  useEffect(() => {
-    if (!anim) {
-      scan.stopAnimation();
-      scan.setValue(0.5);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(scan, { toValue: 1, duration: 1300, useNativeDriver: true }),
-        Animated.timing(scan, { toValue: 0, duration: 1300, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [anim, scan]);
 
   useEffect(() => () => cancelInFlightAnalysis(), [cancelInFlightAnalysis]);
 
@@ -1055,7 +1038,7 @@ export function AppProvider({ children }) {
     hd, setHd, hr, setHr, cur, setCur, cap, setCap, photo, setPhoto,
     tab, setTab, pd, setPd, ps, setPs, filt, setFilt,
     sheet, setSheet, msg, setMsg, dg, setDg, saving, setSaving,
-    hist, setHist, tabs, ob, scan,
+    hist, setHist, tabs, ob,
     toast, close, connect, toggleDemo, startScan, openCam, analyze, save,
     askExit, askDiscard, fix, detail, runDiag,
   };

@@ -6,7 +6,7 @@
 
 [![Expo](https://img.shields.io/badge/Expo-~58.0.0-000020?style=for-the-badge&logo=expo&logoColor=white)](https://expo.dev)
 [![React Native](https://img.shields.io/badge/React_Native-19.3-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://reactnative.dev)
-[![Raspberry Pi 5](https://img.shields.io/badge/Raspberry_Pi_5-192.168.137.31:8000-C51A4A?style=for-the-badge&logo=raspberrypi&logoColor=white)](#-raspberry-pi-5-integration)
+[![Raspberry Pi 5](https://img.shields.io/badge/Raspberry_Pi_5-10.42.0.1:8000-C51A4A?style=for-the-badge&logo=raspberrypi&logoColor=white)](#-raspberry-pi-5-integration)
 [![Android APK](https://img.shields.io/badge/Android-EAS_APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#-building-the-android-apk)
 
 <br/>
@@ -37,7 +37,7 @@ QualiPea evaluates Spanish peanut kernel samples across **four** quality classes
 | Area | Highlights |
 | :--- | :--- |
 | **Interactive Launch** | Dark-emerald Splash screen with a root-anchored elastic swipe-up arrow + 4-step Onboarding flow |
-| **Raspberry Pi 5 Chamber & Demo Mode** | Connects to the Raspberry Pi 5 imaging chamber (`http://192.168.137.31:8000`) with live MJPEG preview, full-res capture, and isolated Demo Mode |
+| **Raspberry Pi 5 Chamber & Demo Mode** | Connects to the Raspberry Pi 5 imaging chamber (`http://10.42.0.1:8000`) with live MJPEG preview, full-res capture, and isolated Demo Mode |
 | **Dominant-Class Grading** | Aggregates per-class kernel counts, computes class percentages, flags ambiguous ties or 0-kernel captures, and triggers defect warnings at ≥1% |
 | **Clean Result & Zoom** | Displays the original unannotated sample photo (with pinch/double-tap zoom), read-only AI defect status, and class distribution |
 | **Post-Harvest Recommendations** | Expandable class-based accordion cards for every detected class (`count > 0`) with provisional handling and storage guidance |
@@ -57,7 +57,7 @@ QualiPea evaluates Spanish peanut kernel samples across **four** quality classes
 
 When **Demo mode** is turned **OFF** in **Settings**, QualiPea communicates directly with your Raspberry Pi 5 server over local Wi-Fi or hotspot.
 
-- **Default Server URL:** `http://192.168.137.31:8000` *(editable anytime in **Settings → Raspberry Pi 5 server URL**)*
+- **Default Server URL:** `http://10.42.0.1:8000` *(editable anytime in **Settings → Raspberry Pi 5 server URL**)*
 - **Health Endpoints:** `GET /status` → fallback `/health` → fallback `/`
 - **Live Stream:** `GET /stream` *(MJPEG)* or `GET /live`
 - **Capture:** `POST /capture` → returns `capture_id`, `image_url`, and `quality`

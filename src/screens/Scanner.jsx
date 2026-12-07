@@ -89,8 +89,27 @@ const LIVE_PAGE_BRIDGE_JS = `
 true;
 `;
 
+function ScanLine() {
+  const [translateY] = useState(() => new Animated.Value(-100));
+
+  useEffect(() => {
+    translateY.setValue(-100);
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(translateY, { toValue: 100, duration: 1300, useNativeDriver: true, isInteraction: false }),
+      Animated.timing(translateY, { toValue: -100, duration: 1300, useNativeDriver: true, isInteraction: false }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [translateY]);
+
+  return <Animated.View style={{
+    position: 'absolute', left: 6, right: 6, height: 3, backgroundColor: GOLD,
+    transform: [{ translateY }],
+  }} />;
+}
+
 export default function Scanner() {
-  const { demo, piUrl, setScr, goTab, cap, setCap, photo, setPhoto, scan, analyze, toast, anim, demoSim, setDemoSim } = useApp();
+  const { demo, piUrl, setScr, goTab, cap, setCap, photo, setPhoto, analyze, toast, anim, demoSim, setDemoSim } = useApp();
   const [taking, setTaking] = useState(false);
   const [streamKey, setStreamKey] = useState(() => Date.now());
   const [streamMode, setStreamMode] = useState('mjpeg'); // 'mjpeg' (/stream in controlled HTML) -> fallback 'live' (/live)
@@ -502,16 +521,7 @@ export default function Scanner() {
               <View pointerEvents="none" style={{ width: 220, height: 220, alignItems: 'center', justifyContent: 'center' }}>
                 <Brk s={38} c={cap ? (piQuality && !piQuality.ready ? GOLD : GC.A) : GOLD} />
                 {demo && <Kernel g={demoSim === 'auto' || demoSim === 'low' ? 'Class II' : demoSim} size={136} />}
-                {!cap && anim && (
-                  <Animated.View style={{
-                    position: 'absolute',
-                    left: 6,
-                    right: 6,
-                    height: 3,
-                    backgroundColor: GOLD,
-                    transform: [{ translateY: scan.interpolate({ inputRange: [0, 1], outputRange: [-100, 100] }) }],
-                  }} />
-                )}
+                {!cap && anim && <ScanLine />}
               </View>
             )}
 

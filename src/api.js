@@ -1,13 +1,13 @@
 import { GRADES, parseValidGrade } from './theme';
 import { evaluateSampleGrading } from './grading';
 
-export const DEFAULT_PI_URL = 'http://192.168.137.31:8000';
+export const DEFAULT_PI_URL = 'http://10.42.0.1:8000';
 
 export function normalizeUrl(raw) {
   let trimmed = (raw || '').trim().replace(/\/+$/, '');
   if (!trimmed) return DEFAULT_PI_URL;
   if (!/^https?:\/\//i.test(trimmed)) trimmed = `http://${trimmed}`;
-  // Strip accidental trailing route paths if user pasted e.g. http://192.168.137.31:8000/live
+  // Strip accidental trailing route paths if user pasted e.g. http://10.42.0.1:8000/live
   return trimmed.replace(/\/(live|stream|video|status|health|capture|analyze|grade|predict|scan|result)(\/.*)?$/i, '');
 }
 

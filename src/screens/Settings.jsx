@@ -1,3 +1,4 @@
+import { DEFAULT_PI_URL } from '../api';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, Switch, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -177,7 +178,7 @@ export default function Settings() {
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
-            placeholder="http://192.168.137.31:8000"
+            placeholder={DEFAULT_PI_URL}
             placeholderTextColor={T.mute}
             style={{
               flex: 1,
