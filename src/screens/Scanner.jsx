@@ -1,10 +1,9 @@
-import React, { useRef, useState } from 'react';
-import { View, Text, Pressable, Animated, Image, ActivityIndicator, Platform } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, Pressable, Animated, Image, ActivityIndicator, Platform, StyleSheet, AppState } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { GOLD, GC } from '../theme';
-import { piLiveUrl, piStreamUrl, captureFromPi } from '../api';
+import { normalizeUrl, piLiveUrl, piStreamUrl, buildStreamHtml, captureFromPi } from '../api';
 import { Kernel, Btn, Brk } from '../components';
 import { useApp } from '../AppContext';
 import { sfx } from '../sound';
@@ -18,80 +17,286 @@ const SIM_PRESETS = [
   ['low', 'Low?', GOLD],
 ];
 
+const CONNECT_TIMEOUT_MS = 8500;
+const RECONNECT_DELAYS_MS = [2000, 3500, 5000, 8000];
+
+const LIVE_PAGE_BRIDGE_JS = `
+(function() {
+  try {
+    document.documentElement.style.margin = '0';
+    document.documentElement.style.padding = '0';
+    document.documentElement.style.height = '100%';
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.background = '#111613';
+    if (document.body) {
+      document.body.style.margin = '0';
+      document.body.style.padding = '0';
+      document.body.style.height = '100%';
+      document.body.style.overflow = 'hidden';
+      document.body.style.position = 'relative';
+      document.body.style.background = '#111613';
+    }
+    var send = function(type, detail) {
+      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: type, detail: detail || '' }));
+      }
+    };
+    var img = document.querySelector('img');
+    window.__stopQualiPeaStream = function() {
+      try {
+        var imgs = document.querySelectorAll('img');
+        for (var i = 0; i < imgs.length; i++) {
+          imgs[i].onload = null;
+          imgs[i].onerror = null;
+          imgs[i].removeAttribute('src');
+          imgs[i].src = '';
+        }
+      } catch (_) {}
+    };
+    if (img) {
+      img.style.position = 'absolute';
+      img.style.left = '50%';
+      img.style.top = '50%';
+      img.style.width = window.innerHeight + 'px';
+      img.style.height = window.innerWidth + 'px';
+      img.style.transform = 'translate(-50%, -50%) rotate(90deg)';
+      img.style.objectFit = 'contain';
+      img.style.display = 'block';
+      var notified = false;
+      var notifyConnected = function() {
+        if (notified) return;
+        notified = true;
+        send('connected', img.naturalWidth + 'x' + img.naturalHeight);
+      };
+      if (img.complete && img.naturalWidth > 0) {
+        notifyConnected();
+      } else {
+        img.addEventListener('load', notifyConnected);
+        img.addEventListener('error', function() { send('error', 'live_img_failed'); });
+        setTimeout(function() {
+          if (!notified && img.complete && img.naturalWidth > 0) notifyConnected();
+        }, 500);
+      }
+    } else {
+      send('error', 'live_no_stream_img');
+    }
+  } catch (e) {
+    if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error', detail: 'bridge_exception' }));
+    }
+  }
+})();
+true;
+`;
+
+function ScanLine() {
+  const [translateY] = useState(() => new Animated.Value(-100));
+
+  useEffect(() => {
+    translateY.setValue(-100);
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(translateY, { toValue: 100, duration: 1300, useNativeDriver: true, isInteraction: false }),
+      Animated.timing(translateY, { toValue: -100, duration: 1300, useNativeDriver: true, isInteraction: false }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [translateY]);
+
+  return <Animated.View style={{
+    position: 'absolute', left: 6, right: 6, height: 3, backgroundColor: GOLD,
+    transform: [{ translateY }],
+  }} />;
+}
+
 export default function Scanner() {
-  const { demo, piUrl, setScr, goTab, cap, setCap, photo, setPhoto, scan, analyze, toast, anim, demoSim, setDemoSim } = useApp();
-  const [permission, requestPermission] = useCameraPermissions();
+  const { demo, piUrl, setScr, goTab, cap, setCap, photo, setPhoto, analyze, toast, anim, demoSim, setDemoSim } = useApp();
   const [taking, setTaking] = useState(false);
-  const [torch, setTorch] = useState(false);
-  const [camSource, setCamSource] = useState('pi'); // 'pi' (RPi Cam default) or 'phone'
   const [streamKey, setStreamKey] = useState(() => Date.now());
-  const [streamErr, setStreamErr] = useState(false);
+  const [streamMode, setStreamMode] = useState('mjpeg'); // 'mjpeg' (/stream in controlled HTML) -> fallback 'live' (/live)
+  const [streamState, setStreamState] = useState('connecting'); // 'connecting' | 'connected' | 'reconnecting' | 'error'
+  const [streamErrorMsg, setStreamErrorMsg] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
+  const [isAppActive, setIsAppActive] = useState(() => AppState.currentState === 'active');
   const [piCaptureId, setPiCaptureId] = useState(null);
   const [piQuality, setPiQuality] = useState(null);
-  const camRef = useRef(null);
-  const flash = useRef(new Animated.Value(0)).current;
+  const [previewFrame, setPreviewFrame] = useState({ width: 0, height: 0 });
 
-  const isRpi = !demo && camSource === 'pi';
-  const isPhone = !demo && camSource === 'phone';
-  const liveSrc = piLiveUrl(piUrl, streamKey);
-  const streamSrc = piStreamUrl(piUrl, streamKey);
+  const webViewRef = useRef(null);
+  const connectTimerRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+  const streamStateRef = useRef(streamState);
+  const streamModeRef = useRef(streamMode);
+  const retryCountRef = useRef(retryCount);
 
-  const triggerFlash = () => {
-    if (!anim) return;
-    flash.setValue(0.85);
-    Animated.timing(flash, { toValue: 0, duration: 220, useNativeDriver: true }).start();
-  };
+  streamStateRef.current = streamState;
+  streamModeRef.current = streamMode;
+  retryCountRef.current = retryCount;
+
+  const isRpi = !demo;
+  const shouldStream = isRpi && !cap && isAppActive;
+
+  const normalizedPi = useMemo(() => normalizeUrl(piUrl), [piUrl]);
+  const liveSrc = useMemo(() => piLiveUrl(normalizedPi, streamKey), [normalizedPi, streamKey]);
+  const streamSrc = useMemo(() => piStreamUrl(normalizedPi, streamKey), [normalizedPi, streamKey]);
+  const streamHtml = useMemo(() => buildStreamHtml(streamSrc), [streamSrc]);
+
+  const clearTimers = useCallback(() => {
+    if (connectTimerRef.current) {
+      clearTimeout(connectTimerRef.current);
+      connectTimerRef.current = null;
+    }
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
+
+  const stopWebViewStream = useCallback(() => {
+    try {
+      webViewRef.current?.injectJavaScript('window.__stopQualiPeaStream && window.__stopQualiPeaStream(); true;');
+      webViewRef.current?.stopLoading?.();
+    } catch (_) { }
+  }, []);
+
+  const startFreshStream = useCallback((mode = 'mjpeg', nextRetryCount = 0) => {
+    clearTimers();
+    stopWebViewStream();
+    setStreamMode(mode);
+    setRetryCount(nextRetryCount);
+    setStreamErrorMsg('');
+    setStreamState(nextRetryCount > 0 ? 'reconnecting' : 'connecting');
+    setStreamKey(Date.now() + Math.floor(Math.random() * 1000));
+  }, [clearTimers, stopWebViewStream]);
+
+  const scheduleReconnect = useCallback((reason) => {
+    clearTimers();
+    stopWebViewStream();
+
+    // If primary /stream failed on first attempt before ever connecting, immediately try /live fallback once
+    if (Platform.OS !== 'web' && streamModeRef.current === 'mjpeg' && retryCountRef.current === 0) {
+      setStreamMode('live');
+      setStreamState('connecting');
+      setStreamErrorMsg('');
+      setStreamKey(Date.now() + Math.floor(Math.random() * 1000));
+      return;
+    }
+
+    const nextRetry = retryCountRef.current + 1;
+    const delay = RECONNECT_DELAYS_MS[Math.min(nextRetry - 1, RECONNECT_DELAYS_MS.length - 1)];
+    setRetryCount(nextRetry);
+    setStreamErrorMsg(reason || 'Camera stream disconnected');
+    setStreamState(nextRetry >= 2 ? 'error' : 'reconnecting');
+
+    reconnectTimerRef.current = setTimeout(() => {
+      reconnectTimerRef.current = null;
+      setStreamMode('mjpeg');
+      setStreamState('reconnecting');
+      setStreamKey(Date.now() + Math.floor(Math.random() * 1000));
+    }, delay);
+  }, [clearTimers, stopWebViewStream]);
+
+  // Pause RPi stream when app backgrounds and restore when returning to foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const active = nextState === 'active';
+      setIsAppActive(active);
+      if (!active) {
+        clearTimers();
+        stopWebViewStream();
+      }
+    });
+    return () => sub.remove();
+  }, [clearTimers, stopWebViewStream]);
+
+  // Reset stream cleanly whenever Pi URL or camera source changes
+  useEffect(() => {
+    if (shouldStream) {
+      startFreshStream('mjpeg', 0);
+    } else {
+      clearTimers();
+      stopWebViewStream();
+    }
+    return () => {
+      clearTimers();
+      stopWebViewStream();
+    };
+  }, [shouldStream, normalizedPi, clearTimers, stopWebViewStream, startFreshStream]);
+
+  // Guard against hung TCP connections / stalled initial frames
+  useEffect(() => {
+    if (!shouldStream) return;
+    if (streamState !== 'connecting' && streamState !== 'reconnecting') return;
+    if (connectTimerRef.current) clearTimeout(connectTimerRef.current);
+
+    connectTimerRef.current = setTimeout(() => {
+      connectTimerRef.current = null;
+      if (streamStateRef.current !== 'connected') {
+        scheduleReconnect('Timed out waiting for camera frames');
+      }
+    }, CONNECT_TIMEOUT_MS);
+
+    return () => {
+      if (connectTimerRef.current) {
+        clearTimeout(connectTimerRef.current);
+        connectTimerRef.current = null;
+      }
+    };
+  }, [shouldStream, streamKey, streamState, scheduleReconnect]);
+
+  const handleStreamConnected = useCallback(() => {
+    if (connectTimerRef.current) {
+      clearTimeout(connectTimerRef.current);
+      connectTimerRef.current = null;
+    }
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    setRetryCount(0);
+    setStreamErrorMsg('');
+    setStreamState('connected');
+  }, []);
+
+  const handleWebViewMessage = useCallback((event) => {
+    try {
+      const data = JSON.parse(event?.nativeEvent?.data || '{}');
+      if (data.type === 'connected') {
+        handleStreamConnected();
+      } else if (data.type === 'error') {
+        scheduleReconnect('Unable to load live stream from Pi 4');
+      }
+    } catch (_) { }
+  }, [handleStreamConnected, scheduleReconnect]);
 
   const refreshStream = () => {
     sfx('tap');
-    setStreamErr(false);
-    setStreamKey(Date.now());
+    startFreshStream('mjpeg', 0);
   };
 
   const handleCapture = async () => {
     if (taking) return;
     sfx('shutter');
-    triggerFlash();
     if (demo) {
       setCap(true);
       return;
     }
-    if (isRpi) {
-      // Step 2: POST /capture -> full-res frozen photo + real quality checks
-      try {
-        setTaking(true);
-        const res = await captureFromPi(piUrl);
-        if (res.ok) {
-          setPiCaptureId(res.captureId);
-          setPiQuality(res.quality);
-          setPhoto(res.imageUrl);
-          setCap(true);
-          if (res.quality && !res.quality.ready) {
-            toast('Quality check warning — review photo or retake');
-          }
-        } else {
-          toast(res.error || 'Could not capture from Pi 5');
-        }
-      } finally {
-        setTaking(false);
-      }
-      return;
-    }
-    if (!camRef.current) {
-      toast('Camera not ready yet');
-      return;
-    }
+    // Step 2: POST /capture -> full-res frozen photo + real quality checks
     try {
       setTaking(true);
-      const pic = await camRef.current.takePictureAsync({ quality: 0.85 });
-      if (pic && pic.uri) {
-        setPhoto(pic.uri);
+      const res = await captureFromPi(piUrl);
+      if (res.ok) {
+        clearTimers();
+        stopWebViewStream();
+        setPiCaptureId(res.captureId);
+        setPiQuality(res.quality);
+        setPhoto(res.imageUrl);
         setCap(true);
+        if (res.quality && !res.quality.ready) {
+          toast('Quality check warning — review photo or retake');
+        }
       } else {
-        toast('Could not capture photo');
+        toast(res.error || 'Could not capture from Pi 4');
       }
-    } catch (e) {
-      toast('Camera capture failed');
     } finally {
       setTaking(false);
     }
@@ -102,13 +307,10 @@ export default function Scanner() {
     setPiCaptureId(null);
     setPiQuality(null);
     setCap(false);
-    if (isRpi) {
-      setStreamErr(false);
-      setStreamKey(Date.now());
-    }
   };
 
-  const needsPermission = isPhone && (!permission || !permission.granted);
+  const showStreamErrorOverlay = isRpi && !cap && streamState === 'error';
+  const showStreamLoadingOverlay = isRpi && !cap && (streamState === 'connecting' || streamState === 'reconnecting');
 
   const qualityLabel = (() => {
     if (cap && isRpi && piQuality) {
@@ -121,15 +323,34 @@ export default function Scanner() {
     }
     if (cap) return '✓ Sharp   ✓ Centered   ✓ Ready to grade';
     if (demo) return 'LED 100%   ·   Focus locked   ·   Lid closed';
-    if (isRpi) return 'Tap shutter to capture tray on Raspberry Pi 5';
-    return 'Center tray or kernel inside the frame';
+    if (streamState === 'connected') return 'Live feed active · Tap shutter to capture tray';
+    if (streamState === 'reconnecting') return 'Reconnecting to Raspberry Pi 4 camera…';
+    if (streamState === 'error') return 'Camera preview offline · Tap Retry or check Pi 4';
+    return 'Connecting to Raspberry Pi 4 camera…';
   })();
+
+  const piHostLabel = normalizedPi.replace(/^https?:\/\//, '');
+  const rotatedPreviewStyle = previewFrame.width && previewFrame.height
+    ? {
+        position: 'absolute',
+        width: previewFrame.height,
+        height: previewFrame.width,
+        left: (previewFrame.width - previewFrame.height) / 2,
+        top: (previewFrame.height - previewFrame.width) / 2,
+        transform: [{ rotate: '90deg' }],
+      }
+    : StyleSheet.absoluteFill;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0a0f0c', paddingTop: 56 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, alignItems: 'center' }}>
         <Pressable
-          onPress={() => { sfx('tap'); setScr('home', -1); }}
+          onPress={() => {
+            sfx('tap');
+            clearTimers();
+            stopWebViewStream();
+            setScr('home', -1);
+          }}
           style={({ pressed }) => ({
             width: 42,
             height: 42,
@@ -143,51 +364,9 @@ export default function Scanner() {
           <Ionicons name="chevron-back" size={24} color="#fff" />
         </Pressable>
 
-        {!demo ? (
-          <View style={{
-            flexDirection: 'row',
-            backgroundColor: 'rgba(255,255,255,0.1)',
-            borderRadius: 99,
-            padding: 3,
-            gap: 3,
-          }}>
-            {[['pi', 'RPi Cam'], ['phone', 'Phone']].map(([k, lbl]) => {
-              const active = camSource === k;
-              return (
-                <Pressable
-                  key={k}
-                  onPress={() => {
-                    sfx('tap');
-                    setCap(false);
-                    setPhoto(null);
-                    setPiCaptureId(null);
-                    setPiQuality(null);
-                    setStreamErr(false);
-                    setCamSource(k);
-                  }}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
-                    borderRadius: 99,
-                    backgroundColor: active ? GOLD : 'transparent',
-                  }}
-                >
-                  <Text style={{
-                    color: active ? '#1d1403' : '#d5e6dc',
-                    fontFamily: 'OpenRunde-Bold',
-                    fontSize: 12,
-                  }}>
-                    {lbl}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : (
-          <Text style={{ color: '#fff', fontFamily: 'OpenRunde-Bold', fontSize: 18 }}>
-            Scanner (Demo)
-          </Text>
-        )}
+        <Text style={{ color: '#fff', fontFamily: 'OpenRunde-Bold', fontSize: 18 }}>
+          {demo ? 'Scanner (Demo)' : 'RPi Chamber'}
+        </Text>
 
         {isRpi && !cap ? (
           <Pressable
@@ -204,21 +383,6 @@ export default function Scanner() {
           >
             <Ionicons name="refresh-outline" size={20} color="#fff" />
           </Pressable>
-        ) : isPhone && !needsPermission && !cap ? (
-          <Pressable
-            onPress={() => { sfx('tap'); setTorch(t => !t); }}
-            style={({ pressed }) => ({
-              width: 42,
-              height: 42,
-              borderRadius: 14,
-              backgroundColor: torch ? GOLD : 'rgba(255,255,255,0.1)',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transform: [{ scale: pressed && anim ? 0.94 : 1 }],
-            })}
-          >
-            <Ionicons name={torch ? 'flash' : 'flash-outline'} size={20} color={torch ? '#1d1403' : '#fff'} />
-          </Pressable>
         ) : (
           <View style={{ width: 42 }} />
         )}
@@ -232,105 +396,94 @@ export default function Scanner() {
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
+      }} onLayout={event => {
+        const { width, height } = event.nativeEvent.layout;
+        setPreviewFrame(previous => previous.width === width && previous.height === height ? previous : { width, height });
       }}>
-        {needsPermission ? (
-          <View style={{ alignItems: 'center', paddingHorizontal: 28, gap: 14 }}>
-            <View style={{
-              width: 64,
-              height: 64,
-              borderRadius: 22,
-              backgroundColor: 'rgba(227,166,59,0.16)',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-              <Ionicons name="camera-outline" size={32} color={GOLD} />
-            </View>
-            <Text style={{ color: '#fff', fontSize: 19, fontFamily: 'OpenRunde-Bold', textAlign: 'center' }}>
-              Camera access needed
-            </Text>
-            <Text style={{ color: '#a9beb2', fontSize: 14, fontFamily: 'OpenRunde-Regular', textAlign: 'center', lineHeight: 20 }}>
-              Allow camera access to photograph peanut kernels and save them to your grading history.
-            </Text>
-            <Pressable
-              onPress={requestPermission}
-              style={{
-                marginTop: 4,
-                backgroundColor: GOLD,
-                paddingHorizontal: 22,
-                paddingVertical: 12,
-                borderRadius: 16,
-              }}
-            >
-              <Text style={{ color: '#241803', fontFamily: 'OpenRunde-Bold', fontSize: 15 }}>Allow camera</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
+        <>
             {isRpi && (
               cap && photo ? (
                 <Image
                   source={{ uri: photo }}
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }}
-                  resizeMode="cover"
+                  style={rotatedPreviewStyle}
+                  resizeMode="contain"
                 />
-              ) : Platform.OS === 'web' ? (
-                <Image
-                  key={streamKey}
-                  source={{ uri: streamSrc }}
-                  onError={() => setStreamErr(true)}
-                  onLoad={() => setStreamErr(false)}
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }}
-                  resizeMode="cover"
-                />
-              ) : (
-                <WebView
-                  key={streamKey}
-                  originWhitelist={['*']}
-                  source={{ uri: liveSrc }}
-                  mixedContentMode="always"
-                  scrollEnabled={false}
-                  bounces={false}
-                  onError={() => setStreamErr(true)}
-                  onHttpError={() => setStreamErr(true)}
-                  onLoadEnd={() => setStreamErr(false)}
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#111613' }}
-                />
-              )
+              ) : shouldStream ? (
+                Platform.OS === 'web' ? (
+                  <Image
+                    key={streamKey}
+                    source={{ uri: streamSrc }}
+                    onError={() => scheduleReconnect('Unable to load MJPEG stream')}
+                    onLoad={handleStreamConnected}
+                    style={rotatedPreviewStyle}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                    <WebView
+                      ref={webViewRef}
+                      key={`${streamMode}-${streamKey}`}
+                      originWhitelist={['*']}
+                      source={
+                        streamMode === 'mjpeg'
+                          ? { html: streamHtml, baseUrl: normalizedPi }
+                          : { uri: liveSrc }
+                      }
+                      injectedJavaScript={streamMode === 'live' ? LIVE_PAGE_BRIDGE_JS : undefined}
+                      javaScriptEnabled
+                      cacheEnabled={false}
+                      mixedContentMode="always"
+                      allowsInlineMediaPlayback
+                      mediaPlaybackRequiresUserAction={false}
+                      scrollEnabled={false}
+                      bounces={false}
+                      overScrollMode="never"
+                      onMessage={handleWebViewMessage}
+                      onError={() => scheduleReconnect('Connection to RPi 4 camera failed')}
+                      onHttpError={(e) => scheduleReconnect(`Camera stream HTTP ${e?.nativeEvent?.statusCode || 'error'}`)}
+                      onRenderProcessGone={() => scheduleReconnect('Camera renderer restarted')}
+                      onContentProcessDidTerminate={() => scheduleReconnect('Camera renderer restarted')}
+                      containerStyle={StyleSheet.absoluteFill}
+                      style={{ flex: 1, backgroundColor: '#111613' }}
+                    />
+                  </View>
+                )
+              ) : null
             )}
 
-            {isPhone && (
-              cap && photo ? (
-                <Image
-                  source={{ uri: photo }}
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }}
-                  resizeMode="cover"
-                />
-              ) : (
-                <CameraView
-                  ref={camRef}
-                  facing="back"
-                  enableTorch={torch}
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-                />
-              )
+            {showStreamLoadingOverlay && (
+              <View style={[StyleSheet.absoluteFill, {
+                backgroundColor: 'rgba(10,16,12,0.72)',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 28,
+                gap: 10,
+              }]}>
+                <ActivityIndicator color={GOLD} size="large" />
+                <Text style={{ color: '#fff', fontFamily: 'OpenRunde-Bold', fontSize: 16, textAlign: 'center' }}>
+                  {streamState === 'reconnecting' ? 'Reconnecting to RPi Camera…' : 'Starting live camera…'}
+                </Text>
+                <Text style={{ color: '#9fb5a8', fontFamily: 'OpenRunde-Regular', fontSize: 12.5, textAlign: 'center' }}>
+                  {streamMode === 'mjpeg' ? `${piHostLabel}/stream` : `${piHostLabel}/live`}
+                </Text>
+              </View>
             )}
 
-            {isRpi && !cap && streamErr && (
-              <View style={{
-                position: 'absolute',
-                top: 0, left: 0, right: 0, bottom: 0,
+            {showStreamErrorOverlay && (
+              <View style={[StyleSheet.absoluteFill, {
                 backgroundColor: 'rgba(10,16,12,0.88)',
                 alignItems: 'center',
                 justifyContent: 'center',
                 paddingHorizontal: 28,
                 gap: 10,
-              }}>
+              }]}>
                 <Ionicons name="videocam-off-outline" size={38} color={GOLD} />
                 <Text style={{ color: '#fff', fontFamily: 'OpenRunde-Bold', fontSize: 17, textAlign: 'center' }}>
                   Waiting for RPi Camera stream
                 </Text>
                 <Text style={{ color: '#9fb5a8', fontFamily: 'OpenRunde-Regular', fontSize: 13, textAlign: 'center', lineHeight: 19 }}>
-                  Make sure api_server.py is running at {piUrl.replace(/^https?:\/\//, '')}/live on the same Wi-Fi.
+                  {streamErrorMsg ? `${streamErrorMsg}. ` : ''}
+                  Make sure api_server.py is running at {piHostLabel} on the same Wi-Fi. Auto-reconnecting…
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
                   <Pressable
@@ -345,7 +498,12 @@ export default function Scanner() {
                     <Text style={{ color: '#fff', fontFamily: 'OpenRunde-Bold', fontSize: 13.5 }}>Retry stream</Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => { sfx('tap'); goTab('set'); }}
+                    onPress={() => {
+                      sfx('tap');
+                      clearTimers();
+                      stopWebViewStream();
+                      goTab('set');
+                    }}
                     style={{
                       paddingHorizontal: 16,
                       paddingVertical: 10,
@@ -359,43 +517,39 @@ export default function Scanner() {
               </View>
             )}
 
-            <Animated.View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                top: 0, left: 0, right: 0, bottom: 0,
-                backgroundColor: '#fff',
-                opacity: flash,
-                zIndex: 10,
-              }}
-            />
-
-            {!(isRpi && !cap && streamErr) && (
+            {!(showStreamErrorOverlay || showStreamLoadingOverlay) && (
               <View pointerEvents="none" style={{ width: 220, height: 220, alignItems: 'center', justifyContent: 'center' }}>
                 <Brk s={38} c={cap ? (piQuality && !piQuality.ready ? GOLD : GC.A) : GOLD} />
                 {demo && <Kernel g={demoSim === 'auto' || demoSim === 'low' ? 'Class II' : demoSim} size={136} />}
-                {!cap && anim && (
-                  <Animated.View style={{
-                    position: 'absolute',
-                    left: 6,
-                    right: 6,
-                    height: 3,
-                    backgroundColor: GOLD,
-                    transform: [{ translateY: scan.interpolate({ inputRange: [0, 1], outputRange: [-100, 100] }) }],
-                  }} />
-                )}
+                {!cap && anim && <ScanLine />}
               </View>
             )}
 
-            <View style={{ position: 'absolute', top: 16, backgroundColor: '#000a', paddingHorizontal: 13, paddingVertical: 6, borderRadius: 99 }}>
+            <View style={{
+              position: 'absolute',
+              top: 16,
+              backgroundColor: '#000a',
+              paddingHorizontal: 13,
+              paddingVertical: 6,
+              borderRadius: 99,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+            }}>
+              {isRpi && !cap && (
+                <View style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: 3.5,
+                  backgroundColor: streamState === 'connected' ? GC.A : streamState === 'error' ? GC.C : GOLD,
+                }} />
+              )}
               <Text style={{ color: '#fff', fontFamily: 'OpenRunde-Bold', fontSize: 12.5 }}>
                 {cap
                   ? (piQuality && !piQuality.ready ? '⚠ Check photo quality' : '✓ Image captured')
                   : demo
                     ? (demoSim === 'auto' ? 'Live preview (Demo)' : `Simulate: ${demoSim === 'low' ? 'Low confidence' : demoSim}`)
-                    : isRpi
-                      ? `RPi Cam · ${piUrl.replace(/^https?:\/\//, '')}`
-                      : (torch ? 'Phone camera · Torch on' : 'Phone camera')}
+                    : `${streamState === 'connected' ? 'Live' : streamState === 'error' ? 'Offline' : 'Connecting'} · ${piHostLabel}`}
               </Text>
             </View>
 
@@ -438,7 +592,6 @@ export default function Scanner() {
               </View>
             )}
           </>
-        )}
       </View>
 
       <View style={{ padding: 24, paddingBottom: 44, gap: 14, alignItems: 'center' }}>
@@ -458,11 +611,11 @@ export default function Scanner() {
         {cap ? (
           <View style={{ flexDirection: 'row', gap: 12, width: '100%' }}>
             <Btn t="Retake" kind="sec" onPress={handleRetake} />
-            <Btn t="Analyze" kind="gold" onPress={() => analyze(camSource, piCaptureId)} />
+            <Btn t="Analyze" kind="gold" onPress={() => analyze('pi', piCaptureId)} />
           </View>
         ) : (
           <Pressable
-            disabled={needsPermission || taking}
+            disabled={taking}
             onPress={handleCapture}
             style={({ pressed }) => ({
               width: 80,
@@ -472,7 +625,6 @@ export default function Scanner() {
               borderColor: '#fff',
               alignItems: 'center',
               justifyContent: 'center',
-              opacity: needsPermission ? 0.35 : 1,
               transform: [{ scale: pressed && anim ? 0.93 : 1 }],
             })}
           >

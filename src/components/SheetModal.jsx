@@ -211,7 +211,7 @@ export default function SheetModal() {
 
           {sheet.btns && (
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 22, width: '100%' }}>
-              {sheet.btns.map(([t, k, f]) => <Btn key={t} t={t} kind={k} onPress={f} />)}
+              {sheet.btns.map(([t, k, f]) => <Btn key={t} t={t} kind={k} onPress={f} fontSize={t.length > 10 ? 13 : 16} />)}
             </View>
           )}
         </Animated.View>

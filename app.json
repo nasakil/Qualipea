@@ -14,7 +14,6 @@
         "backgroundColor": "#123d2b"
       },
       "permissions": [
-        "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
@@ -31,12 +30,6 @@
       "bundler": "metro"
     },
     "plugins": [
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Allow QualiPea to access your camera to scan peanut kernels."
-        }
-      ],
       [
         "expo-audio",
         {

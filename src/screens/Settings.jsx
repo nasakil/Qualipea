@@ -1,8 +1,10 @@
+import { DEFAULT_PI_URL } from '../api';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, Switch, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GC } from '../theme';
 import { HARDWARE_SPECS, SOFTWARE_SPECS } from '../data';
+import { APP_TAGLINE } from '../grading';
 import { Card, Txt, Btn, Chip } from '../components';
 import Top from '../components/Top';
 import { useApp } from '../AppContext';
@@ -16,7 +18,7 @@ const TEAM_MEMBERS = [
 ];
 
 export default function Settings() {
-  const { snd, toggleSnd, anim, toggleAnim, piUrl, setPiUrl, skipPrep, setSkipPrep, dark, setDark, T, demo, dev, dg, connect, toggleDemo, askExit, runDiag, setSheet, close, setOi, setScr } = useApp();
+  const { snd, toggleSnd, anim, toggleAnim, piUrl, setPiUrl, skipPrep, setSkipPrep, dark, setDark, T, demo, dev, dg, connect, toggleDemo, askExit, runDiag, setSheet, close, setOi, setSeenOnb, setScr } = useApp();
   const [showSpecs, setShowSpecs] = useState(false);
 
   const openTeamSheet = () => {
@@ -87,10 +89,10 @@ export default function Settings() {
   };
   const on = dev === 1;
   const R = [
-    ['hardware-chip-outline', 'Raspberry Pi 5', on, on ? `Connected (${piUrl.replace(/^https?:\/\//, '')})` : dev === 2 ? 'Connecting…' : `Offline · ${piUrl.replace(/^https?:\/\//, '')}`],
+    ['hardware-chip-outline', 'Raspberry Pi 4 4Gb', on, on ? `Connected (${piUrl.replace(/^https?:\/\//, '')})` : dev === 2 ? 'Connecting…' : `Offline · ${piUrl.replace(/^https?:\/\//, '')}`],
     ['camera-outline', 'Camera Module 3', on, on ? 'Ready, 12 MP' : 'Unavailable until the Pi connects'],
-    ['sunny-outline', 'LED ring', on, on ? 'On, lighting is even' : 'Off'],
-    ['cube-outline', 'Grading model', on, on ? 'yolo11n-cls 1.0.0 · 4 classes' : 'Can’t check until the Pi connects'],
+    ['sunny-outline', 'LED light', on, on ? 'On, lighting is even' : 'Off'],
+    ['cube-outline', 'Grading model', on, on ? 'YOLO26n · 4 classes' : 'Can’t check until the Pi connects'],
   ];
   const ok = R.filter(r => r[2]).length;
 
@@ -103,7 +105,7 @@ export default function Settings() {
   ];
 
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 145 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flex: 1, backgroundColor: T.bg }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 145 }} showsVerticalScrollIndicator={false}>
       <Top
         title="Settings"
         right={
@@ -165,7 +167,7 @@ export default function Settings() {
       </Card>
 
       <Card style={{ marginTop: 14, borderWidth: 1, borderColor: T.line }}>
-        <Txt w="700" s={15.5}>Raspberry Pi 5 server URL</Txt>
+        <Txt w="700" s={15.5}>Raspberry Pi 4 server URL</Txt>
         <Txt s={12.5} c={T.mute} style={{ marginTop: 2, marginBottom: 10 }}>
           Used when Demo mode is off to connect and grade kernel photos.
         </Txt>
@@ -176,7 +178,7 @@ export default function Settings() {
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
-            placeholder="http://192.168.137.31:8000"
+            placeholder={DEFAULT_PI_URL}
             placeholderTextColor={T.mute}
             style={{
               flex: 1,
@@ -243,7 +245,7 @@ export default function Settings() {
             </View>
             <View style={{ flex: 1 }}>
               <Txt s={15.5} w="700">Hardware &amp; software specs</Txt>
-              <Txt s={12.5} c={T.mute}>Imaging chamber &amp; YOLO11-cls stack</Txt>
+              <Txt s={12.5} c={T.mute}>Imaging chamber &amp; YOLO26n stack</Txt>
             </View>
           </View>
           <Ionicons name={showSpecs ? 'chevron-up' : 'chevron-down'} size={20} color={T.mute} />
@@ -271,7 +273,7 @@ export default function Settings() {
 
       <Card style={{ marginTop: 14, borderWidth: 1, borderColor: T.line, padding: 0, overflow: 'hidden' }}>
         <Pressable
-          onPress={() => { sfx('tap'); setOi(0); setScr('onb', 1); }}
+          onPress={() => { sfx('tap'); setSeenOnb(false); setOi(0); setScr('splash', 1); }}
           style={({ pressed }) => ({
             flexDirection: 'row',
             alignItems: 'center',
@@ -297,7 +299,7 @@ export default function Settings() {
         <Btn t="Exit app" kind="sec" icon="exit-outline" onPress={askExit} />
       </View>
       <Txt s={12.5} c={T.mute} style={{ marginTop: 12 }}>
-        Prototype with sample data. Grades, prices and status values are illustrative.
+        QualiPea · {APP_TAGLINE}.
       </Txt>
     </ScrollView>
   );

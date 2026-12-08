@@ -3,6 +3,7 @@ import {View,Text,Pressable,Animated,PanResponder,Easing,Dimensions} from 'react
 import {LinearGradient} from 'expo-linear-gradient';
 import {Ionicons} from '@expo/vector-icons';
 import {GOLD,GC} from '../theme';
+import {APP_TAGLINE} from '../grading';
 import {Kernel} from '../components';
 import {useApp} from '../AppContext';
 import {sfx} from '../sound';
@@ -16,6 +17,7 @@ export default function Splash(){
   const {anim,setScr,seenOnb}=useApp();
   const fade=useRef(new Animated.Value(anim?0:1)).current;
   const heroJump=useRef(new Animated.Value(anim?22:0)).current;
+  const heroFloat=useRef(new Animated.Value(0)).current;
   const arrowBounce=useRef(new Animated.Value(0)).current;
   const arrowScale=useRef(new Animated.Value(1)).current;
   const dragY=useRef(new Animated.Value(0)).current;
@@ -37,21 +39,21 @@ export default function Splash(){
     }
     Animated.parallel([
       Animated.timing(dragY,{
-        toValue:-MAX_PULL,
-        duration:160,
+        toValue:-MAX_PULL*1.8,
+        duration:220,
         easing:Easing.out(Easing.cubic),
-        useNativeDriver:true,
+        useNativeDriver:false,
       }),
       Animated.timing(screenY,{
-        toValue:-H*0.24,
-        duration:240,
-        easing:Easing.in(Easing.cubic),
-        useNativeDriver:true,
+        toValue:-H,
+        duration:340,
+        easing:Easing.inOut(Easing.cubic),
+        useNativeDriver:false,
       }),
       Animated.timing(fade,{
         toValue:0,
-        duration:220,
-        useNativeDriver:true,
+        duration:300,
+        useNativeDriver:false,
       }),
     ]).start(()=>setScr(nextScreen,1));
   };
@@ -61,6 +63,7 @@ export default function Splash(){
     if(!anim){
       fade.setValue(1);
       heroJump.setValue(0);
+      heroFloat.setValue(0);
       arrowBounce.setValue(0);
       arrowScale.setValue(1);
       return;
@@ -71,56 +74,64 @@ export default function Splash(){
         toValue:1,
         duration:480,
         easing:Easing.out(Easing.cubic),
-        useNativeDriver:true,
+        useNativeDriver:false,
       }),
       Animated.spring(heroJump,{
         toValue:0,
         damping:14,
         stiffness:135,
-        useNativeDriver:true,
+        useNativeDriver:false,
       }),
     ]).start();
 
-    const arrowLoop=Animated.loop(
+    const floatLoop=Animated.loop(
       Animated.sequence([
-        Animated.delay(300),
-        Animated.parallel([
-          Animated.timing(arrowBounce,{toValue:-22,duration:250,easing:Easing.out(Easing.quad),useNativeDriver:true}),
-          Animated.timing(arrowScale,{toValue:1.06,duration:250,useNativeDriver:true}),
-        ]),
-        Animated.parallel([
-          Animated.spring(arrowBounce,{toValue:0,damping:8,stiffness:210,mass:0.7,useNativeDriver:true}),
-          Animated.spring(arrowScale,{toValue:1,damping:10,stiffness:220,useNativeDriver:true}),
-        ]),
-        Animated.delay(160),
-        Animated.timing(arrowBounce,{toValue:-11,duration:160,easing:Easing.out(Easing.quad),useNativeDriver:true}),
-        Animated.spring(arrowBounce,{toValue:0,damping:9,stiffness:240,mass:0.7,useNativeDriver:true}),
-        Animated.delay(950),
+        Animated.timing(heroFloat,{toValue:1,duration:1800,easing:Easing.inOut(Easing.sin),useNativeDriver:false}),
+        Animated.timing(heroFloat,{toValue:0,duration:1800,easing:Easing.inOut(Easing.sin),useNativeDriver:false}),
       ])
     );
 
+    const arrowLoop=Animated.loop(
+      Animated.sequence([
+        Animated.delay(250),
+        Animated.parallel([
+          Animated.timing(arrowBounce,{toValue:-24,duration:260,easing:Easing.out(Easing.quad),useNativeDriver:false}),
+          Animated.timing(arrowScale,{toValue:1.08,duration:260,useNativeDriver:false}),
+        ]),
+        Animated.parallel([
+          Animated.spring(arrowBounce,{toValue:0,damping:8,stiffness:210,mass:0.7,useNativeDriver:false}),
+          Animated.spring(arrowScale,{toValue:1,damping:10,stiffness:220,useNativeDriver:false}),
+        ]),
+        Animated.delay(140),
+        Animated.timing(arrowBounce,{toValue:-12,duration:160,easing:Easing.out(Easing.quad),useNativeDriver:false}),
+        Animated.spring(arrowBounce,{toValue:0,damping:9,stiffness:240,mass:0.7,useNativeDriver:false}),
+        Animated.delay(800),
+      ])
+    );
+
+    floatLoop.start();
     arrowLoop.start();
-    return()=>arrowLoop.stop();
-  },[anim,fade,heroJump,arrowBounce,arrowScale]);
+    return()=>{floatLoop.stop();arrowLoop.stop();};
+  },[anim,fade,heroJump,heroFloat,arrowBounce,arrowScale]);
 
   const pan=useRef(
     PanResponder.create({
       onStartShouldSetPanResponder:()=>false,
-      onMoveShouldSetPanResponder:(_,g)=>g.dy<-8&&Math.abs(g.dy)>Math.abs(g.dx),
+      onMoveShouldSetPanResponder:(_,g)=>g.dy<-6&&Math.abs(g.dy)>Math.abs(g.dx),
       onPanResponderMove:(_,g)=>{
         if(g.dy<0){
-          const clamped=Math.max(-MAX_PULL,g.dy);
-          dragY.setValue(clamped);
-          screenY.setValue(clamped*0.26);
+          const clamped=Math.max(-H*0.65,g.dy);
+          dragY.setValue(Math.max(-MAX_PULL*1.5,clamped*0.6));
+          screenY.setValue(clamped*0.92);
         }
       },
       onPanResponderRelease:(_,g)=>{
-        if(g.dy<-42||g.vy<-0.45){
+        if(g.dy<-48||g.vy<-0.4){
           enterApp();
         }else if(animRef.current){
           Animated.parallel([
-            Animated.spring(dragY,{toValue:0,damping:15,stiffness:220,useNativeDriver:true}),
-            Animated.spring(screenY,{toValue:0,damping:15,stiffness:220,useNativeDriver:true}),
+            Animated.spring(dragY,{toValue:0,damping:12,stiffness:200,useNativeDriver:false}),
+            Animated.spring(screenY,{toValue:0,damping:14,stiffness:210,useNativeDriver:false}),
           ]).start();
         }else{
           dragY.setValue(0);
@@ -135,9 +146,17 @@ export default function Splash(){
   ).current;
 
   const knobTranslate=Animated.add(dragY,arrowBounce);
+  const archHeight=Animated.add(
+    TRACK_H,
+    Animated.add(Animated.multiply(screenY,-0.75),Animated.multiply(arrowBounce,-1))
+  );
+  const heroBob=heroFloat.interpolate({inputRange:[0,1],outputRange:[0,-10]});
+  const heroDragParallax=screenY.interpolate({inputRange:[-H*0.65,0],outputRange:[-36,0],extrapolate:'clamp'});
+  const textDragParallax=screenY.interpolate({inputRange:[-H*0.65,0],outputRange:[-18,0],extrapolate:'clamp'});
+  const knobLift=Animated.multiply(arrowBounce,0.45);
 
   return (
-    <View style={{flex:1,backgroundColor:'#08130d'}}>
+    <View {...pan.panHandlers} style={{flex:1,backgroundColor:'#08130d'}}>
       {/* Subtle deep top-right emerald light wash */}
       <LinearGradient
         colors={['#16472f','#0b2116','#08130d']}
@@ -147,11 +166,11 @@ export default function Splash(){
       />
 
       <Animated.View
-        {...pan.panHandlers}
         style={{
           flex:1,
           justifyContent:'space-between',
           paddingTop:64,
+          paddingBottom:TRACK_H+36,
           opacity:fade,
           transform:[{translateY:screenY}],
         }}
@@ -182,8 +201,8 @@ export default function Splash(){
         </View>
 
         {/* Center editorial medallion + bold display typography */}
-        <Animated.View style={{paddingHorizontal:26,transform:[{translateY:heroJump}]}}>
-          <View style={{
+        <Animated.View style={{paddingHorizontal:26,transform:[{translateY:Animated.add(heroJump,heroDragParallax)}]}}>
+          <Animated.View style={{
             width:128,
             height:128,
             borderRadius:38,
@@ -196,75 +215,91 @@ export default function Splash(){
             shadowRadius:24,
             shadowOffset:{width:0,height:10},
             elevation:10,
+            transform:[{translateY:heroBob}],
           }}>
-            <Kernel size={94} rot={-18}/>
-          </View>
+            <Kernel size={94} rot={-18} interactive cycleOnTap/>
+          </Animated.View>
 
-          <Text style={{
-            color:'#f4faf6',
-            fontSize:46,
-            fontFamily:'OpenRunde-Bold',
-            letterSpacing:-1.4,
-            lineHeight:50,
-          }}>
-            Grade every{'\n'}
-            <Text style={{color:GOLD,fontFamily:'OpenRunde-Bold'}}>kernel</Text>{'\n'}
-            in seconds.
-          </Text>
+          <Animated.View style={{transform:[{translateY:textDragParallax}]}}>
+            <Text style={{
+              color:'#f4faf6',
+              fontSize:46,
+              fontFamily:'OpenRunde-Bold',
+              letterSpacing:-1.4,
+              lineHeight:50,
+            }}>
+              Grade every{'\n'}
+              <Text style={{color:GOLD,fontFamily:'OpenRunde-Bold'}}>kernel</Text>{'\n'}
+              in seconds.
+            </Text>
 
-          <Text style={{
-            color:'#93b09f',
-            fontSize:16,
-            fontFamily:'OpenRunde-Regular',
-            lineHeight:23,
-            marginTop:14,
-            maxWidth:280,
-          }}>
-            Smart optical sorting and instant reference pricing for Spanish peanuts.
-          </Text>
+            <Text style={{
+              color:'#93b09f',
+              fontSize:16,
+              fontFamily:'OpenRunde-Regular',
+              lineHeight:23,
+              marginTop:14,
+              maxWidth:300,
+            }}>
+              {APP_TAGLINE}.
+            </Text>
+          </Animated.View>
         </Animated.View>
 
-        {/* Bottom-anchored swipe-up arch with bouncing arrow */}
-        <View style={{alignItems:'center'}}>
-          <View style={{
-            width:76,
-            height:TRACK_H,
-            borderTopLeftRadius:38,
-            borderTopRightRadius:38,
-            backgroundColor:'#12281c',
-            borderWidth:1,
-            borderBottomWidth:0,
-            borderColor:'rgba(255,255,255,0.12)',
-            paddingTop:16,
-            paddingBottom:24,
-            justifyContent:'space-between',
-            alignItems:'center',
-          }}>
-            <Ionicons name="chevron-up" size={18} color="rgba(255,255,255,0.45)"/>
+        <View style={{height:1}}/>
+      </Animated.View>
 
-            <Animated.View style={{transform:[{translateY:knobTranslate},{scale:arrowScale}]}}>
-              <Pressable
-                onPress={enterApp}
-                style={({pressed})=>({
-                  width:KNOB_S,
-                  height:KNOB_S,
-                  borderRadius:KNOB_S/2,
-                  backgroundColor:GOLD,
-                  alignItems:'center',
-                  justifyContent:'center',
-                  shadowColor:GOLD,
-                  shadowOpacity:0.4,
-                  shadowRadius:14,
-                  shadowOffset:{width:0,height:4},
-                  elevation:8,
-                  transform:[{scale:pressed&&anim?0.93:1}],
-                })}
-              >
-                <Ionicons name="arrow-up" size={26} color="#171103"/>
-              </Pressable>
-            </Animated.View>
-          </View>
-        </View>
+      {/* Bottom-anchored rounded cylinder that stays pinned to bottom: 0 and stretches upward */}
+      <Animated.View
+        pointerEvents="box-none"
+        style={{
+          position:'absolute',
+          left:0,
+          right:0,
+          bottom:0,
+          alignItems:'center',
+          opacity:fade,
+        }}
+      >
+        <Animated.View style={{
+          width:76,
+          height:archHeight,
+          borderTopLeftRadius:38,
+          borderTopRightRadius:38,
+          backgroundColor:'#12281c',
+          borderWidth:1,
+          borderBottomWidth:0,
+          borderColor:'rgba(255,255,255,0.14)',
+          paddingTop:16,
+          paddingBottom:24,
+          justifyContent:'flex-start',
+          alignItems:'center',
+          gap:14,
+        }}>
+          <Ionicons name="chevron-up" size={18} color="rgba(255,255,255,0.45)"/>
+
+          <Animated.View style={{transform:[{translateY:knobLift},{scale:arrowScale}]}}>
+            <Pressable
+              onPress={enterApp}
+              style={({pressed})=>({
+                width:KNOB_S,
+                height:KNOB_S,
+                borderRadius:KNOB_S/2,
+                backgroundColor:GOLD,
+                alignItems:'center',
+                justifyContent:'center',
+                shadowColor:GOLD,
+                shadowOpacity:0.4,
+                shadowRadius:14,
+                shadowOffset:{width:0,height:4},
+                elevation:8,
+                transform:[{scale:pressed&&anim?0.93:1}],
+              })}
+            >
+              <Ionicons name="arrow-up" size={26} color="#171103"/>
+            </Pressable>
+          </Animated.View>
+        </Animated.View>
       </Animated.View>
     </View>
   );
