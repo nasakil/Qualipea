@@ -1,3 +1,4 @@
+import MarketCard from '../components/MarketCard';
 import React, { useEffect, useRef } from 'react';
 import { View, Text, ScrollView, Animated } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -163,6 +164,7 @@ export default function Dashboard() {
       showsVerticalScrollIndicator={false}
     >
       <Top title="Dashboard" />
+      <MarketCard />
 
       {/* Total Scans Card with Animated Donut Chart */}
       <LinearGradient

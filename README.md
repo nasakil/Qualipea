@@ -42,7 +42,9 @@ QualiPea evaluates Spanish peanut kernel samples across **four** quality classes
 | **Clean Result & Zoom** | Displays the original unannotated sample photo (with pinch/double-tap zoom), read-only AI defect status, and class distribution |
 | **Post-Harvest Recommendations** | Expandable class-based accordion cards for every detected class (`count > 0`) with provisional handling and storage guidance |
 | **History & Pagination** | Filter by `All`, `Today`, class, `Flagged`, or `Oldest first` with 10-record pagination and full-history export |
-| **Dashboard Analytics** | Animated SVG donut chart of scan-level distribution, average confidence, 7-day activity chart, and confidence by class |
+| **Dashboard pricing and analytics** | Tap **Dashboard** in the bottom bar, between Scan and Settings. **Reference market price** is the first card, above Scan Distribution. Choose a location or tap refresh to check PSA OpenSTAT. |
+
+[See the pricing screen and application revision checklist](REVISION_CHECKLIST.md).
 | **Preferences** | Light/dark themes, animations toggle, sound & haptics toggle, skip scan prep, and configurable Pi 5 URL |
 
 ---

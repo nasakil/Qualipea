@@ -3,7 +3,7 @@ import { View, Text, Pressable, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { GC, GS, GOLD, GRADES, normGrade, fmtConf } from '../theme';
-import { GN, CLASS_RECOMMENDATIONS, buildWhySummary } from '../data';
+import { GENERAL_HANDLING, HANDLING_CATEGORIES, HANDLING_REFERENCES, GN, CLASS_RECOMMENDATIONS, buildWhySummary } from '../data';
 import { DEFECT_WARNING_MESSAGE } from '../grading';
 import { Card, Txt, Btn, Kernel } from '../components';
 import { useApp } from '../AppContext';
@@ -48,6 +48,7 @@ function ClassIllustration({ grade }) {
 
 export default function Recommendations() {
   const { T, dark, recScan, setScr, openCam, anim } = useApp();
+  const [showReferences,setShowReferences] = useState(false);
   const [expandedClasses, setExpandedClasses] = useState({});
 
   if (!recScan) return null;
@@ -72,12 +73,16 @@ export default function Recommendations() {
         })
     : (g ? [{ cls: g, count: null, pct: null, isLegacyFallback: true }] : []);
 
+  const maxCount = Math.max(0,...detectedClassEntries.map(row=>row.count || 0));
+  const dominant = detectedClassEntries.filter(row=>row.count===maxCount);
+  const initiallyOpen = cls => detectedClassEntries.length===1 || (dominant.length===1 && dominant[0].cls===cls);
+
   const defectCountVal = typeof recScan.defectCount === 'number'
     ? recScan.defectCount
     : (typeof counts?.['Defect'] === 'number' ? counts['Defect'] : 0);
   const toggleClassCard = (cls) => {
     sfx('tap');
-    setExpandedClasses(prev => ({ ...prev, [cls]: !(prev[cls] ?? (cls === g || detectedClassEntries.length === 1)) }));
+    setExpandedClasses(prev => ({ ...prev, [cls]: !(prev[cls] ?? initiallyOpen(cls)) }));
   };
 
   return (
@@ -134,7 +139,7 @@ export default function Recommendations() {
         <View style={{ padding: 20, gap: 14 }}>
           {/* Defect Warning Banner */}
           {recScan.defectWarning && (
-            <View style={{
+            <View accessibilityRole="alert" style={{
               backgroundColor: GC.C + '1a',
               borderWidth: 1,
               borderColor: GC.C + '55',
@@ -181,10 +186,11 @@ export default function Recommendations() {
               {detectedClassEntries.map(({ cls, count, pct, isLegacyFallback }) => {
                 const info = CLASS_RECOMMENDATIONS[cls];
                 const col = GC[cls] || T.g2;
-                const open = expandedClasses[cls] ?? (cls === g || detectedClassEntries.length === 1);
+                const open = expandedClasses[cls] ?? initiallyOpen(cls);
                 return (
                   <Card key={cls} style={{ borderWidth: 1, borderColor: open ? col + '55' : T.line, padding: 0, overflow: 'hidden' }}>
                     <Pressable
+                      accessibilityRole="button" accessibilityState={{expanded:open}}
                       onPress={() => toggleClassCard(cls)}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}
                     >
@@ -202,7 +208,7 @@ export default function Recommendations() {
                       </View>
                       <View style={{ flex: 1, gap: 3 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                          <Txt s={15.5} w="800">{info.title}</Txt>
+                          <Txt s={15.5} w="800">{cls}</Txt>
                           {!isLegacyFallback && (
                             <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: col + '20' }}>
                               <Text style={{ color: col, fontFamily: 'OpenRunde-Bold', fontSize: 11 }}>
@@ -211,7 +217,7 @@ export default function Recommendations() {
                             </View>
                           )}
                         </View>
-                        <Txt s={12.5} c={T.mute} style={{ lineHeight: 17 }}>{info.description}</Txt>
+                        <Txt s={12.5} c={T.mute} style={{ lineHeight: 17 }}>{GN[cls][1]}</Txt>
                       </View>
                       <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={T.mute} />
                     </Pressable>
@@ -225,7 +231,7 @@ export default function Recommendations() {
                         borderTopColor: T.line,
                         gap: 9,
                       }}>
-                        {info.recommendations.map((step, i) => (
+                        {info.map((step, i) => (
                           <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
                             <View style={{
                               width: 22,
@@ -236,9 +242,9 @@ export default function Recommendations() {
                               justifyContent: 'center',
                               marginTop: 1,
                             }}>
-                              <Text style={{ color: col, fontFamily: 'OpenRunde-Bold', fontSize: 11.5 }}>{i + 1}</Text>
+                              <Text style={{ color: col, fontFamily: 'OpenRunde-Bold', fontSize: 11.5 }}><Ionicons name={HANDLING_CATEGORIES[i][1]} size={14} color={col}/></Text>
                             </View>
-                            <Txt s={13.5} w="500" style={{ flex: 1, lineHeight: 19 }}>{step}</Txt>
+                            <View style={{flex:1,gap:3}}><Txt w="800">{HANDLING_CATEGORIES[i][0]}</Txt><Txt s={13.5} style={{lineHeight:20}}>{step}</Txt></View>
                           </View>
                         ))}
                       </View>
@@ -248,10 +254,21 @@ export default function Recommendations() {
               })}
             </View>
             <Txt s={11.5} c={T.mute} style={{ marginTop: 8 }}>
-              Recommendations are provisional until validated by agricultural domain experts.
+              Visual grading assesses appearance. Check moisture separately. A scan cannot establish food safety.
             </Txt>
           </View>
 
+          <Card>
+            <Pressable accessibilityRole="button" accessibilityState={{expanded:showReferences}} onPress={()=>setShowReferences(v=>!v)}>
+              <Txt w="800">Handling practices & references {showReferences?'▴':'▾'}</Txt>
+            </Pressable>
+            {showReferences && <View style={{gap:8,marginTop:12}}>
+              {GENERAL_HANDLING.map(([name,body])=><View key={name}><Txt w="700">{name}</Txt><Txt s={13}>{body}</Txt></View>)}
+              <Txt w="700">References</Txt>
+              {HANDLING_REFERENCES.map(([name,url])=><View key={url}><Txt s={13}>{name}</Txt><Text selectable style={{color:T.g2}}>{url}</Text></View>)}
+              <Txt s={13}>Quality and Post-Harvest Decision Support · Transcribed interview with agricultural expert</Txt>
+            </View>}
+          </Card>
           {/* Compact Why bullets */}
           <Card style={{ borderWidth: 1, borderColor: T.line }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>

@@ -1,11 +1,12 @@
+import {useMarket} from '../market';
+import {MAX_AGE} from '../marketStore';
 import { DEFAULT_PI_URL } from '../api';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, Switch, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { GC } from '../theme';
 import { HARDWARE_SPECS, SOFTWARE_SPECS } from '../data';
 import { APP_TAGLINE } from '../grading';
-import { Card, Txt, Btn, Chip } from '../components';
+import { Card, Txt, Btn } from '../components';
 import Top from '../components/Top';
 import { useApp } from '../AppContext';
 import { sfx } from '../sound';
@@ -18,7 +19,7 @@ const TEAM_MEMBERS = [
 ];
 
 export default function Settings() {
-  const { snd, toggleSnd, anim, toggleAnim, piUrl, setPiUrl, skipPrep, setSkipPrep, dark, setDark, T, demo, dev, dg, connect, toggleDemo, askExit, runDiag, setSheet, close, setOi, setSeenOnb, setScr } = useApp();
+  const { snd, toggleSnd, anim, toggleAnim, piUrl, setPiUrl, skipPrep, setSkipPrep, dark, setDark, T, demo, dev, diagnostics, connect, toggleDemo, askExit, setSheet, close, setOi, setSeenOnb, setScr } = useApp();
   const [showSpecs, setShowSpecs] = useState(false);
 
   const openTeamSheet = () => {
@@ -88,13 +89,20 @@ export default function Settings() {
     });
   };
   const on = dev === 1;
-  const R = [
-    ['hardware-chip-outline', 'Raspberry Pi 4 4Gb', on, on ? `Connected (${piUrl.replace(/^https?:\/\//, '')})` : dev === 2 ? 'Connecting…' : `Offline · ${piUrl.replace(/^https?:\/\//, '')}`],
-    ['camera-outline', 'Camera Module 3', on, on ? 'Ready, 12 MP' : 'Unavailable until the Pi connects'],
-    ['sunny-outline', 'LED light', on, on ? 'On, lighting is even' : 'Off'],
-    ['cube-outline', 'Grading model', on, on ? 'YOLO26n · 4 classes' : 'Can’t check until the Pi connects'],
+  const prices = useMarket();
+  const {events,storage,busy,runDiag} = diagnostics;
+  const stamp = t=>t ? new Date(t).toLocaleString() : '';
+  const data = prices.data;
+  const newest = data?.rows.map(r=>r.observation).filter(Boolean).sort((a,b)=>b.rank-a.rank)[0];
+  const rows = [
+    ['Raspberry Pi',events.pi?.status || 'Not checked',[piUrl,events.pi?.lastOK && 'Last connected '+stamp(events.pi.lastOK),events.pi?.latency!=null && events.pi.latency+' ms',events.pi?.error && 'Check the endpoint and chamber Wi-Fi.'].filter(Boolean).join(' · '),events.pi?.time],
+    ['Camera',events.camera?.status || 'Not checked','Open Scanner on the chamber network to check live frames.',events.camera?.time],
+    ['Inference',events.inference?.status || 'Not tested','From chamber health metadata or the last grading request.',events.inference?.time],
+    ['Internet / PSA OpenSTAT',prices.status,prices.status==='Reachable'?'PSA table responded.':'PSA requires internet access. Chamber scanning works independently.',prices.checkedAt],
+    ['Local price cache',prices.cacheStatus==='Available' && Date.now()-data?.syncedAt>=MAX_AGE?'Needs refresh':prices.cacheStatus,
+      [newest?.period,data && 'Last sync '+stamp(data.syncedAt),prices.cacheStatus==='Storage error' && 'Check available device storage.'].filter(Boolean).join(' · '),prices.cacheCheckedAt],
+    ['Local storage',storage?.status || 'Not checked',storage?.status==='Storage error'?'Check available device storage and retry.':'Dedicated read/write check.',storage?.time],
   ];
-  const ok = R.filter(r => r[2]).length;
 
   const prefs = [
     ['Animations', 'Motion, transitions and pulses', anim, toggleAnim],
@@ -130,30 +138,12 @@ export default function Settings() {
         }
       />
       <Card style={{ borderWidth: 1, borderColor: T.line }}>
-        <Txt s={13.5} c={T.mute}>System status</Txt>
-        <Txt s={23} w="800" style={{ marginTop: 2 }}>
-          {dev === 2 ? 'Connecting…' : ok === R.length ? 'All systems ready' : on ? 'Some checks pending' : 'Chamber offline'}
-        </Txt>
-        <Txt s={13.5} c={T.mute} style={{ marginBottom: 8 }}>{ok} of {R.length} checks passing</Txt>
-        {R.map(([ic, t, o, s], i) => (
-          <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 10 }}>
-            <View style={{
-              width: 42,
-              height: 42,
-              borderRadius: 14,
-              backgroundColor: o ? T.g2 + '24' : T.line,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-              <Ionicons name={ic} size={22} color={o ? T.g2 : T.mute} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Txt w="700">{t}</Txt>
-              <Txt s={13} c={T.mute}>{s}</Txt>
-            </View>
-            {dg >= 0 && i >= dg ? <Chip t={i === dg ? 'Checking' : 'Queued'} c="#667a6d" /> : <Chip t={o ? 'Ready' : 'Offline'} c={o ? GC.A : GC.C} />}
-          </View>
-        ))}
+        <Txt s={20} w="800">API & connectivity</Txt>
+        {rows.map(([name,status,detail,time])=><View key={name} style={{paddingVertical:10,gap:3,borderBottomWidth:1,borderColor:T.line}}>
+          <Txt w="800">{name} · {status}</Txt>
+          {!!detail && <Txt s={13} c={T.mute}>{detail}</Txt>}
+          {!!time && <Txt s={12} c={T.mute}>Checked {stamp(time)}</Txt>}
+        </View>)}
         <View style={{ gap: 10, marginTop: 12 }}>
           {!on && dev !== 2 && (
             <View style={{ flexDirection: 'row' }}>
@@ -161,7 +151,7 @@ export default function Settings() {
             </View>
           )}
           <View style={{ flexDirection: 'row' }}>
-            <Btn t={dg >= 0 ? 'Running diagnostics…' : 'Run diagnostics'} kind="sec" onPress={runDiag} />
+            <Btn t={busy ? 'Running diagnostics…' : 'Run diagnostics'} kind="sec" onPress={runDiag} />
           </View>
         </View>
       </Card>
