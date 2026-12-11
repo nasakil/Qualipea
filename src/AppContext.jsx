@@ -1,12 +1,14 @@
+import {market} from './market';
+import {useDiagnostics} from './useDiagnostics';
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, Pressable, Image, useColorScheme } from 'react-native';
+import { View, Text, Pressable, Image, AppState, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GR, GC, GRADES, normGrade, pc, fmtConf, LT, DK, Th, AnimCtx } from './theme';
 import { GN, SEED, buildWhySummary } from './data';
 import { evaluateSampleGrading } from './grading';
 import { Kernel, Card, Txt } from './components';
 import { sfx, setSfx, initAudio } from './sound';
-import { DEFAULT_PI_URL, normalizeUrl, checkPiHealth, scanFromPi, analyzeCaptureOnPi } from './api';
+import { DEFAULT_PI_URL, normalizeUrl, scanFromPi, analyzeCaptureOnPi } from './api';
 import {
   persistScanImages,
   deleteLocalScanImages,
@@ -175,13 +177,18 @@ export function AppProvider({ children }) {
   const [filt, setFilt] = useState('All');
   const [sheet, setSheet] = useState(null);
   const [msg, setMsg] = useState(null);
-  const [dg, setDg] = useState(-1);
+  useEffect(()=>{
+    market.refresh();
+    const sub = AppState.addEventListener('change',s=>{if (s==='active') market.refresh();});
+    return ()=>sub.remove();
+  },[]);
   const [saving, setSaving] = useState(false);
   const [persistError, setPersistError] = useState(null);
   const [hydrated, setHydrated] = useState(false);
   const [snd, setSnd] = useState(true);
   const [anim, setAnim] = useState(true);
   const [piUrl, setPiUrl] = useState(DEFAULT_PI_URL);
+  const diagnostics = useDiagnostics(piUrl);
   const [recScan, setRecScan] = useState(null);
   const [zoomImg, setZoomImg] = useState(null);
   const [demoSim, setDemoSim] = useState('auto');
@@ -418,7 +425,7 @@ export function AppProvider({ children }) {
       sfx('step', 0);
     }, 320);
 
-    const res = await checkPiHealth(targetUrl);
+    const res = await diagnostics.health(targetUrl);
     if (!res.ok) {
       setDev(0);
       setPiInfo(null);
@@ -439,7 +446,7 @@ export function AppProvider({ children }) {
     const d = res.data || {};
     setPiInfo({
       online: true,
-      cameraReady: d.camera_ready !== false,
+      cameraReady: d.camera_ready === true,
       cameraBackend: d.camera_backend || 'picamera2',
       classesCount: d.classes ? Object.keys(d.classes).length : 4,
       minKernels: d.min_kernels || 5,
@@ -462,13 +469,13 @@ export function AppProvider({ children }) {
 
   const refreshPiStatus = async () => {
     if (demo) return;
-    const res = await checkPiHealth(normalizeUrl(piUrl));
+    const res = await diagnostics.health(normalizeUrl(piUrl));
     if (res.ok) {
       const d = res.data || {};
       setDev(1);
       setPiInfo({
         online: true,
-        cameraReady: d.camera_ready !== false,
+        cameraReady: d.camera_ready === true,
         cameraBackend: d.camera_backend || 'picamera2',
         classesCount: d.classes ? Object.keys(d.classes).length : 4,
         minKernels: d.min_kernels || 5,
@@ -624,6 +631,7 @@ export function AppProvider({ children }) {
     setPs(3);
     sfx('step', 2);
 
+    diagnostics.reportInference(activePiUrl,piRes.ok);
     if (!piRes.ok) {
       // Failed scan: never persist to history or storage
       setDev(0);
@@ -1003,29 +1011,6 @@ export function AppProvider({ children }) {
     });
   };
 
-  const runDiag = async () => {
-    if (dg >= 0 || dev === 2) return;
-    let i = 0;
-    setDg(0);
-    let piReachable = dev === 1;
-    if (!demo) {
-      checkPiHealth(piUrl).then(r => {
-        piReachable = r.ok;
-        setDev(r.ok ? 1 : 0);
-      });
-    }
-    const iv = setInterval(() => {
-      i++;
-      if (i >= 4) {
-        clearInterval(iv);
-        setDg(-1);
-        toast(piReachable ? 'Diagnostics passed' : 'Pi 4 chamber is offline');
-      } else {
-        setDg(i);
-      }
-    }, 550);
-  };
-
   const value = {
     snd, toggleSnd, anim, toggleAnim,
     piUrl, setPiUrl, recScan, setRecScan, zoomImg, setZoomImg, demoSim, setDemoSim,
@@ -1037,10 +1022,10 @@ export function AppProvider({ children }) {
     oi, setOi, demo, setDemo, dev, setDev, piInfo, refreshPiStatus,
     hd, setHd, hr, setHr, cur, setCur, cap, setCap, photo, setPhoto,
     tab, setTab, pd, setPd, ps, setPs, filt, setFilt,
-    sheet, setSheet, msg, setMsg, dg, setDg, saving, setSaving,
+    sheet, setSheet, msg, setMsg, diagnostics, reportCamera:diagnostics.reportCamera, saving, setSaving,
     hist, setHist, tabs, ob,
     toast, close, connect, toggleDemo, startScan, openCam, analyze, save,
-    askExit, askDiscard, fix, detail, runDiag,
+    askExit, askDiscard, fix, detail,
   };
 
   return (

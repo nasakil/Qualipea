@@ -117,7 +117,10 @@ function resolvePiUrl(base, rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
-  if (/^(https?:|data:|file:)/i.test(trimmed)) return trimmed;
+  if (/^(data:|file:)/i.test(trimmed)) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try { const u = new URL(trimmed); return base + u.pathname + u.search; } catch { return null; }
+  }
   return `${base}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
 }
 
@@ -152,25 +155,27 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
 export async function checkPiHealth(baseUrl) {
   const base = normalizeUrl(baseUrl);
   const paths = ['/status', '/health', '/'];
-  let lastError = null;
-
+  const start = Date.now();
   for (const p of paths) {
+    const controller = new AbortController();
+    const timer = setTimeout(()=>controller.abort(),4500);
     try {
-      const res = await fetchWithTimeout(`${base}${p}`, { method: 'GET' }, 4500);
-      if (res.ok) {
-        let data = null;
-        try { data = await res.json(); } catch (_) { }
-        return { ok: true, url: base, endpoint: p, data };
-      }
-      if (res.status === 404 || res.status === 405) {
-        return { ok: true, url: base, endpoint: p, data: null };
-      }
-      lastError = `HTTP ${res.status}`;
+      const res = await fetch(base+p,{signal:controller.signal});
+      if (res.status === 404 || res.status === 405) continue;
+      if (!res.ok) return {ok:false,url:base,status:'Server error',error:'HTTP '+res.status};
+      const data = await res.json();
+      if (!(typeof data?.camera_ready === 'boolean' || typeof data?.model_ready === 'boolean'
+        || typeof data?.model_loaded === 'boolean' || typeof data?.ok === 'boolean'
+        || ['ok','online','healthy','ready','running'].includes(String(data?.status).toLowerCase()))) continue;
+      if (data.ok === false) return {ok:false,url:base,status:'Server error',error:'Health check failed'};
+      return {ok:true,url:base,endpoint:p,data,latency:Date.now()-start};
     } catch (err) {
-      lastError = err?.name === 'AbortError' ? 'Connection timed out' : (err?.message || 'Network error');
-    }
+      if (err instanceof SyntaxError) continue;
+      const status = controller.signal.aborted ? 'Timeout' : 'Disconnected';
+      return {ok:false,url:base,status,error:status};
+    } finally { clearTimeout(timer); }
   }
-  return { ok: false, url: base, error: lastError || 'Unable to reach Raspberry Pi 4' };
+  return {ok:false,url:base,status:'Invalid response',error:'No supported health response'};
 }
 
 function normalizeProbabilities(data) {
@@ -277,6 +282,9 @@ export function parsePredictionPayload(data, base, fallbackOriginalImg = null) {
 
   const rawGrade = data.grade ?? data.predicted_class ?? data.class ?? data.label ?? data.prediction;
   const parsedBackendGrade = rawGrade !== undefined && rawGrade !== null ? parseValidGrade(rawGrade) : null;
+  if (!grading.countsAvailable && rawGrade == null) {
+    throw new Error('Pi response contains no classification or kernel counts');
+  }
   if (rawGrade !== undefined && rawGrade !== null && !parsedBackendGrade && !grading.countsAvailable) {
     throw new Error(`Invalid classification label from server: ${String(rawGrade)}`);
   }
@@ -351,6 +359,9 @@ export async function captureFromPi(baseUrl, options = {}) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       return { ok: false, error: data.error || `Capture failed (HTTP ${res.status})` };
+    }
+    if (data?.capture_id == null || !String(data.capture_id).trim()) {
+      return { ok:false, error:'Pi capture response is missing the capture ID' };
     }
     const imageUrl = resolvePiUrl(base, data.image_url) || piCaptureImageUrl(base, data.capture_id);
     return {

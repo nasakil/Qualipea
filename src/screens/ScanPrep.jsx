@@ -13,7 +13,7 @@ const CHAMBER_STEPS = [
 ];
 
 export default function ScanPrep() {
-  const { T, dark, demo, setDemo, dev, setDev, piInfo, piUrl, refreshPiStatus, setScr, openCam, toast, anim, skipPrep, setSkipPrep } = useApp();
+  const { T, dark, demo, setDemo, dev, setDev, piInfo, piUrl, diagnostics, refreshPiStatus, setScr, openCam, toast, anim, skipPrep, setSkipPrep } = useApp();
   const steps = CHAMBER_STEPS;
   const fade = useRef(new Animated.Value(anim ? 0 : 1)).current;
   const slide = useRef(new Animated.Value(anim ? 14 : 0)).current;
@@ -42,7 +42,8 @@ export default function ScanPrep() {
 
   const piOnline = !demo && dev === 1;
   const camOk = demo || piInfo?.cameraReady;
-  const modelOk = demo || piOnline;
+  const inferenceStatus = diagnostics.events.inference?.status || 'Not tested';
+  const modelOk = demo || ['Ready','Last inference successful'].includes(inferenceStatus);
 
   const checklist = [
     {
@@ -59,9 +60,9 @@ export default function ScanPrep() {
     },
     {
       label: 'YOLO26n Model',
-      sub: demo ? 'Simulated grading' : (piOnline ? `${piInfo?.classesCount || 4} classes loaded` : 'Required for live grading'),
+      sub: demo ? 'Simulated grading' : inferenceStatus,
       ok: modelOk,
-      tag: demo ? 'Demo' : (modelOk ? 'Ready' : 'Missing'),
+      tag: demo ? 'Demo' : (modelOk ? 'Ready' : inferenceStatus === 'Model unavailable' ? 'Unavailable' : 'Unconfirmed'),
     },
   ];
 

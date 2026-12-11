@@ -7,56 +7,53 @@ export const GN={
   'Defect':['Defect','Quality concern — separate from good batch'],
 };
 
-export const ADV={
-  'Extra Class':[
-    'Preserve kernel quality through appropriate storage.',
-    'Keep separate from lower-quality kernels.',
-    'Prevent moisture exposure and contamination.',
-    'Maintain proper packaging and handling.',
+export const HANDLING_CATEGORIES = [
+  ['Sorting','filter-outline'], ['Storage','archive-outline'], ['Packaging','cube-outline'],
+  ['Transport','car-outline'], ['Market','storefront-outline'],
+];
+
+export const CLASS_RECOMMENDATIONS = {
+  'Extra Class': [
+    'Remove any remaining dirt, stones, shells, or foreign materials. Keep only whole and healthy kernels.',
+    'Ensure moisture content is below 13%. Store in a cool, dry, and well-ventilated area.',
+    'Place the kernels in clean, dry, food-grade bags or containers.',
+    'Use clean, covered vehicles. Protect the packages from rain, moisture, pests, and physical damage.',
+    'Sell your peanuts as premium-quality products. Use their excellent appearance and condition as a basis for a higher selling price.',
   ],
-  'Class I':[
-    'Maintain proper drying and storage conditions.',
-    'Separate from visibly damaged kernels.',
-    'Minimize unnecessary handling.',
-    'Conduct routine quality inspections.',
+  'Class I': [
+    'Remove defective, moldy, heavily shriveled, or discolored kernels. Keep Class I kernels separate from other classifications.',
+    'Dry the kernels to below 13% moisture content.',
+    'Use clean and dry packaging materials to prevent moisture and contamination.',
+    'Place the packaged kernels in clean, dry vehicles. Avoid rough handling and exposure to rain or moisture.',
+    'You can sell these kernels as good-quality peanuts. Set a reasonable selling price based on their physical appearance and condition.',
   ],
-  'Class II':[
-    'Perform additional sorting.',
-    'Separate damaged and visibly defective kernels.',
-    'Review drying and storage conditions.',
-    'Reassess quality before further processing.',
+  'Class II': [
+    'Separate Class II kernels from higher-quality classifications. Remove moldy, heavily discolored, and other unsuitable kernels.',
+    'Keep the kernels in separate, clean, and dry containers. Ensure proper drying and protect them from moisture and pests.',
+    'Use clean and secure packaging.',
+    'Keep the kernels separate from Extra Class and Class I products during transportation.',
+    'You can offer these kernels to buyers who accept lower-grade peanuts. You can also process suitable kernels into other peanut products, depending on their condition.',
   ],
-  'Defect':[
-    'Isolate visibly defective kernels.',
-    'Inspect the remaining sample.',
-    'Check for moisture-related deterioration or visible contamination.',
-    'Re-sort and rescan the sample.',
-    'Follow validated handling and disposal procedures for suspected contamination.',
+  Defect: [
+    'Immediately separate defective kernels from healthy ones. Remove moldy, heavily discolored, and contaminated kernels.',
+    'Discard moldy or unsafe kernels. Do not store them together with market-ready peanuts.',
+    'Do not mix defective kernels with good-quality products.',
+    'Do not transport defective kernels together with products intended for sale. Dispose of unsafe kernels properly.',
+    'Do not sell moldy or unsafe kernels for human consumption. Discard rejected kernels. Suitable broken kernels without contamination may be considered for processing, depending on their condition.',
   ],
 };
 
-export const CLASS_RECOMMENDATIONS={
-  'Extra Class':{
-    title:'Extra Class',
-    description:'Superior whole-kernel quality with uniform size and clean seed coat.',
-    recommendations:ADV['Extra Class'],
-  },
-  'Class I':{
-    title:'Class I',
-    description:'Good commercial whole kernels with minimal surface blemishes.',
-    recommendations:ADV['Class I'],
-  },
-  'Class II':{
-    title:'Class II',
-    description:'Acceptable kernels with visible variation, splits, or minor blemishes.',
-    recommendations:ADV['Class II'],
-  },
-  'Defect':{
-    title:'Defect',
-    description:'Visibly defective kernels requiring isolation and sample inspection.',
-    recommendations:ADV['Defect'],
-  },
-};
+export const HANDLING_REFERENCES = [
+  ['Sorting and transport · FAO','https://openknowledge.fao.org/server/api/core/bitstreams/df74865e-d64d-4da7-ac3a-e84ec2d49848/content'],
+  ['Storage guidance','https://share.google/meREWVbEf2L7xONub'],
+  ['Packaging · ASEAN Standard for Peanuts','https://bafs.da.gov.ph/wp-content/uploads/2025/04/36-ASEAN-standard-for-peanuts_clean-text.pdf?utm_source'],
+];
+export const GENERAL_HANDLING = [
+  ['Sorting','Use good lighting. Remove foreign matter and separate kernels by size, appearance and quality. Keep shriveled, discolored, moldy, insect-damaged and broken kernels separate from good stock.'],
+  ['Storage','Dry kernels to below 13% moisture. Put only clean sorted kernels into clean, dry gunny or polybags. Keep bags off the floor and avoid heaping pods on the ground. Keep storage ventilated, dry and low in humidity. Control insects and rodents and keep new and old stocks separate.'],
+  ['Packaging','Use clean, good-quality materials that protect kernels from damage and moisture. Use non-toxic ink or glue for labels.'],
+  ['Transport','Identify each lot. Use clean jute bags, cartons or food-grade plastic bags. Use dry, weatherproof, pest-free carriers. Protect loads from water and damage during loading and unloading. Refrigerated vehicles may be used when the climate requires them.'],
+];
 
 export const DEFECT_CATALOG=[
   {
@@ -83,8 +80,8 @@ export const DEFECT_CATALOG=[
     color:'#d99a1c',
     steps:[
       'Separate split kernels from whole ones',
-      'Use for peanut butter or oil processing',
-      'Sell or use sooner to prevent spoilage',
+      'Only suitable, uncontaminated broken kernels may be considered for processing',
+      'Discard split kernels with black or dark-colored spots',
     ],
   },
   {
@@ -96,9 +93,8 @@ export const DEFECT_CATALOG=[
     icon:'color-fill-outline',
     color:'#b8732a',
     steps:[
-      'Set stained kernels aside & check odor',
-      'Discard if musty or rancid',
-      'Sell as lower grade if smell is normal',
+      'Separate heavily discolored kernels from healthy ones',
+      'Discard split kernels with black or dark-colored spots',
     ],
   },
   {
@@ -110,9 +106,7 @@ export const DEFECT_CATALOG=[
     icon:'contract-outline',
     color:'#c78a22',
     steps:[
-      'Sieve or hand-sort out thin kernels',
-      'Sell separately or send for processing',
-      'Note field source for harvest tracking',
+      'Separate shriveled or underdeveloped kernels as rejects',
     ],
   },
   {
@@ -167,7 +161,7 @@ export const REF_GUIDE=[
     cues:[
       'Moderate skin discoloration, staining, or uneven sizing',
       'Contains broken, split, chipped, or shriveled kernels',
-      'Best sorted or sold for processing (peanut butter or oil)',
+      'Only suitable kernels may be considered for processing',
     ],
   },
   {
